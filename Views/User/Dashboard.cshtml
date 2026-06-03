@@ -1,0 +1,1332 @@
+@model IEnumerable<SmartRide.Models.TripModel>
+@using Microsoft.AspNetCore.Http
+@inject IHttpContextAccessor HttpContextAccessor
+@{ 
+    Layout = null; 
+    var userName = ViewBag.UserName as string ?? HttpContextAccessor.HttpContext?.Session.GetString("UserName") ?? "User"; 
+    var activeRide = Model?.FirstOrDefault(t => t.Status == "Pending" || t.Status == "Confirmed" || t.Status == "Started");
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SmartRide - Book a Ride</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"/>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--black:#000;--white:#fff;--g50:#f8f8f8;--g100:#eeeeee;--g200:#e0e0e0;--g400:#9e9e9e;--g600:#616161;--g800:#212121}
+body{font-family:'Inter',sans-serif;background:var(--white);color:var(--black);height:100vh;overflow:hidden;display:flex;flex-direction:column;padding-top:80px}
+nav{position:fixed;top:15px;left:50%;transform:translateX(-50%);width:96%;display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:58px;background:rgba(255,255,255,0.9);backdrop-filter:blur(10px);border-radius:50px;border:1px solid var(--g200);box-shadow:0 8px 30px rgba(0,0,0,0.08);z-index:3000}
+.nav-logo{font-size:1.3rem;font-weight:700;letter-spacing:-0.5px;text-decoration:none;color:var(--black)}
+.nav-user{display:flex;align-items:center;gap:10px;font-size:.88rem;font-weight:500}
+.nav-user span{padding:6px 14px;border-radius:50px;border:1.5px solid var(--g200);cursor:pointer;transition:.2s}
+.nav-user span:hover{border-color:var(--black)}
+.main{display:grid;grid-template-columns:400px 1fr;height:calc(100vh - 80px);overflow:hidden}
+.panel{display:flex;flex-direction:column;border-right:1px solid var(--g100);overflow-y:auto;background:var(--white)}
+.panel-header{padding:20px 24px 16px;border-bottom:1px solid var(--g100)}
+.panel-header h2{font-size:1.4rem;font-weight:700;letter-spacing:-.5px}
+.panel-body{padding:20px 24px;flex:1}
+.loc-box{background:var(--g50);border-radius:14px;border:1.5px solid var(--g200);margin-bottom:14px;overflow:visible;transition:.2s}
+.loc-box:focus-within{border-color:var(--black)}
+.loc-row{display:flex;align-items:center;gap:12px;padding:13px 14px;position:relative}
+.loc-row+.loc-row{border-top:1px solid var(--g200)}
+.loc-dot{width:9px;height:9px;border-radius:50%;background:var(--black);flex-shrink:0}
+.loc-dot.sq{border-radius:2px}
+.loc-input{flex:1;border:none;background:transparent;font-size:.9rem;font-family:'Inter',sans-serif;color:var(--black);outline:none}
+.loc-input::placeholder{color:var(--g400)}
+.loc-locate{background:none;border:none;cursor:pointer;color:var(--g400);font-size:1rem;padding:2px;transition:.2s}
+.loc-locate:hover{color:var(--black)}
+.sugg-drop{position:absolute;top:100%;left:0;right:0;background:var(--white);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.12);z-index:2000;border:1px solid var(--g200);max-height:200px;overflow-y:auto}
+.sugg-item{padding:11px 14px;cursor:pointer;font-size:.85rem;color:var(--g800);border-bottom:1px solid var(--g100);display:flex;align-items:center;gap:8px}
+.sugg-item:last-child{border:none}
+.sugg-item:hover{background:var(--g50)}
+.row-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.sel-box{display:flex;align-items:center;gap:8px;background:var(--g50);border:1.5px solid var(--g200);border-radius:12px;padding:11px 14px;font-size:.85rem;font-weight:500}
+.sel-box select{border:none;background:transparent;font-family:'Inter',sans-serif;font-size:.85rem;color:var(--black);outline:none;flex:1;cursor:pointer}
+.cab-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.cab{border:1.5px solid var(--g200);border-radius:12px;padding:12px 8px;text-align:center;cursor:pointer;transition:.2s}
+.cab:hover{border-color:var(--black)}
+.cab.active{border-color:var(--black);background:var(--black);color:var(--white)}
+.cab-ic{font-size:1.5rem;display:block;margin-bottom:5px}
+.cab-nm{font-size:.75rem;font-weight:600}
+.cab-rt{font-size:.7rem;color:var(--g400);margin-top:2px}
+.cab.active .cab-rt{color:rgba(255,255,255,.55)}
+.fare-breakdown{background:#1a1a1a;color:#fff;border-radius:14px;padding:16px;margin-bottom:14px;display:none}
+.fare-breakdown .fb-title{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:#9e9e9e;margin-bottom:12px;font-weight:600}
+.fare-step{margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid #333}
+.fare-step:last-child{margin-bottom:0;padding-bottom:0;border-bottom:none}
+.fare-step-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#333;font-size:.75rem;font-weight:700;margin-right:8px}
+.fare-step-hdr{font-size:.82rem;font-weight:600;margin-bottom:4px;display:flex;align-items:center}
+.fare-step-body{font-size:.78rem;color:#b0b0b0;line-height:1.45;padding-left:30px}
+.fare-step-body strong{color:#fff}
+.fare-final{font-size:1.5rem;font-weight:700;color:#4ade80;padding-left:30px;margin-top:4px}
+.fare-savings{color:#4ade80}
+.fare-bar{display:flex;justify-content:space-between;align-items:center;background:var(--g50);border-radius:12px;padding:13px 16px;margin-bottom:14px;border:1px solid var(--g200)}
+.fare-lbl{font-size:.8rem;color:var(--g600);font-weight:500}
+.fare-km{font-size:.75rem;color:var(--g400);margin-top:2px}
+.fare-val{font-size:1.15rem;font-weight:700}
+.btn-book{width:100%;padding:15px;border-radius:12px;background:var(--black);color:var(--white);font-size:.95rem;font-weight:600;border:none;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s}
+.btn-book:hover{background:var(--g800)}
+.btn-book:disabled{background:var(--g200);color:var(--g400);cursor:not-allowed}
+/* ── Driver Suggestions Panel ── */
+.drv-sugg-panel{margin-bottom:14px;display:none}
+.drv-sugg-title{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--g600);font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.drv-sugg-title .ai-dot{width:7px;height:7px;border-radius:50%;background:linear-gradient(135deg,#276EF1,#7c3aed);display:inline-block;animation:pulse-dot 1.4s ease-in-out infinite}
+@@keyframes pulse-dot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.6}}
+.drv-card-sugg{border:1.5px solid var(--g200);border-radius:14px;padding:14px 16px;margin-bottom:9px;cursor:pointer;transition:border-color .2s,box-shadow .2s,background .2s;position:relative;background:#fff}
+.drv-card-sugg:hover{border-color:#276EF1;box-shadow:0 4px 18px rgba(39,110,241,.10)}
+.drv-card-sugg.selected{border-color:#000;background:#f8f8ff;box-shadow:0 4px 22px rgba(0,0,0,.10)}
+.drv-card-sugg.recommended{border-color:#276EF1}
+.drv-card-sugg.unavailable{opacity:0.55;border-color:var(--g100);cursor:not-allowed;background:var(--g50)}
+.drv-card-sugg.unavailable:hover{box-shadow:none;border-color:var(--g200)}
+.unavailable-badge{position:absolute;top:10px;right:10px;background:#ef4444;color:#fff;font-size:.62rem;font-weight:700;letter-spacing:.05em;padding:3px 9px;border-radius:50px;text-transform:uppercase}
+.ai-badge{position:absolute;top:10px;right:10px;background:linear-gradient(135deg,#276EF1,#7c3aed);color:#fff;font-size:.62rem;font-weight:700;letter-spacing:.05em;padding:3px 9px;border-radius:50px;text-transform:uppercase}
+.drv-top-row{display:flex;align-items:center;gap:11px;margin-bottom:9px}
+.drv-avatar{width:40px;height:40px;border-radius:50%;background:var(--g100);display:flex;align-items:center;justify-content:center;font-size:1.15rem;flex-shrink:0;border:2px solid var(--g200)}
+.drv-info-main{flex:1;min-width:0}
+.drv-name{font-size:.88rem;font-weight:700;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drv-sub覆{font-size:.75rem;color:var(--g600);margin-top:1px}
+.match-badge{font-size:.75rem;font-weight:700;border-radius:50px;padding:3px 10px;white-space:nowrap}
+.match-high{background:#eefbef;color:#15803d}
+.match-mid{background:#fff9e6;color:#b45309}
+.match-low{background:#fef2f2;color:#dc2626}
+.seat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:2px}
+.seat-chip{background:var(--g50);border-radius:9px;padding:7px 8px;text-align:center;border:1px solid var(--g200)}
+.seat-chip-val{font-size:.88rem;font-weight:700;color:#111}
+.seat-chip-lbl{font-size:.63rem;color:var(--g400);margin-top:1px;text-transform:uppercase;letter-spacing:.03em}
+.seat-chip.booked .seat-chip-val{color:#dc2626}
+.seat-chip.avail .seat-chip-val{color:#15803d}
+.seat-chip.total .seat-chip-val{color:#276EF1}
+.eta-chip{display:flex;align-items:center;gap:4px;font-size:.72rem;font-weight:600;color:#1a7d2e;background:#eefbef;border-radius:50px;padding:3px 9px;margin-top:7px;width:fit-content}
+.drv-sugg-loader{text-align:center;padding:22px 0;color:var(--g400);font-size:.85rem}
+.drv-sugg-empty{text-align:center;padding:18px;color:var(--g400);font-size:.82rem;background:var(--g50);border-radius:12px;border:1px dashed var(--g200)}
+.drv-select-hint{font-size:.72rem;color:var(--g400);text-align:center;margin-bottom:8px;display:none}
+/* Searching */
+.searching-box{text-align:center;padding:28px 0}
+.spin-ring{width:52px;height:52px;border-radius:50%;border:3px solid var(--g200);border-top-color:var(--black);animation:sp .8s linear infinite;margin:0 auto 16px}
+@@keyframes sp{to{transform:rotate(360deg)}}
+.timer-num{font-size:2rem;font-weight:700;color:var(--black)}
+.btn-cancel-srch{margin-top:14px;padding:11px 28px;border-radius:50px;border:1.5px solid var(--black);background:transparent;font-size:.88rem;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s}
+.btn-cancel-srch:hover{background:var(--black);color:var(--white)}
+/* Driver card */
+.drv-card{border:1.5px solid #000;border-radius:14px;padding:18px;margin-top:4px}
+.drv-av{width:46px;height:46px;border-radius:50%;background:var(--g100);display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
+.eta-pill{background:#eefbef;color:#1a7d2e;font-size:.78rem;font-weight:600;border-radius:50px;padding:4px 10px}
+/* Recent rides */
+.rides-section{padding:0 24px 24px}
+.rides-section h4{font-size:1rem;font-weight:700;margin-bottom:14px}
+.ride-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--g100)}
+.ride-row:last-child{border:none}
+.ride-dest{font-size:.88rem;font-weight:600}
+.ride-meta{font-size:.78rem;color:var(--g400);margin-top:2px}
+.badge-p{background:#fff9e6;color:#b45309;border-radius:50px;padding:3px 10px;font-size:.75rem;font-weight:600}
+.badge-c{background:#eefbef;color:#1a7d2e;border-radius:50px;padding:3px 10px;font-size:.75rem;font-weight:600}
+.badge-x{background:#fef2f2;color:#dc2626;border-radius:50px;padding:3px 10px;font-size:.75rem;font-weight:600}
+.btn-sm-cancel{padding:6px 14px;border-radius:50px;border:1px solid var(--g200);background:transparent;font-size:.78rem;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s}
+.btn-sm-cancel:hover{border-color:#dc2626;color:#dc2626}
+/* Map */
+#map{height:100%;width:100%}
+.leaflet-routing-container{display:none!important}
+.locate-fab{position:absolute;bottom:80px;right:20px;z-index:500;width:44px;height:44px;border-radius:50%;background:var(--white);border:none;box-shadow:0 2px 12px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1.1rem;transition:.2s}
+.locate-fab:hover{box-shadow:0 4px 18px rgba(0,0,0,.24)}
+.map-wrap{position:relative;flex:1}
+/* ── Chat panel ── */
+.chat-panel{margin-top:14px;background:#f8f8f8;border-radius:14px;padding:14px;border:1px solid #e8e8e8}
+.chat-panel-title{font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#666;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.chat-panel-title .chat-dot{width:7px;height:7px;border-radius:50%;background:#22c55e;display:inline-block;animation:blink 1.4s infinite}
+@@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.chat-msgs{max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;margin-bottom:8px;min-height:40px}
+.chat-bubble{padding:7px 11px;border-radius:12px;font-size:.78rem;max-width:88%;line-height:1.4;word-break:break-word}
+.chat-bubble.sent{background:#000;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.chat-bubble.recv{background:#fff;color:#000;align-self:flex-start;border:1.5px solid #e0e0e0;border-bottom-left-radius:4px}
+.chat-bubble .bubble-time{font-size:.65rem;opacity:.6;margin-top:2px}
+.chat-quick-row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}
+.qmsg-chip{padding:5px 10px;border-radius:20px;background:#fff;border:1.5px solid #e0e0e0;font-size:.72rem;font-weight:500;cursor:pointer;font-family:inherit;transition:.2s;color:#000}
+.qmsg-chip:hover{border-color:#000;background:#f0f0f0}
+.chat-input-row{display:flex;gap:6px}
+.chat-input-pass{flex:1;padding:8px 11px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:.78rem;font-family:inherit;outline:none;resize:none}
+.chat-input-pass:focus{border-color:#000}
+.btn-send-chat{padding:8px 12px;border-radius:10px;background:#000;color:#fff;border:none;font-size:.85rem;cursor:pointer;transition:.2s;flex-shrink:0}
+.btn-send-chat:hover{background:#333}
+</style>
+</head>
+<body>
+
+<input type="hidden" id="userId" value="@HttpContextAccessor.HttpContext?.Session.GetInt32("UserId")"/>
+
+<nav>
+  <a class="nav-logo" href="#">SmartRide</a>
+  <div class="nav-user">
+    <span><a href="/User/Profile" style="color:var(--black);text-decoration:none;"><i class="bi bi-person-circle me-1"></i> @userName</a></span>
+    <a href="/User/RideHistory" style="padding:6px 14px;border-radius:50px;border:1.5px solid var(--g200);text-decoration:none;color:var(--black);font-size:.88rem;font-weight:500;">History</a>
+    <a href="#recentRides" style="padding:6px 14px;border-radius:50px;border:1.5px solid var(--g200);text-decoration:none;color:var(--black);font-size:.88rem;font-weight:500;">Recent</a>
+    <span onclick="openContactsManager()" style="padding:6px 14px;border-radius:50px;border:1.5px solid #fecaca;cursor:pointer;color:#dc2626;font-size:.88rem;font-weight:600;">🆘 Contacts</span>
+    <a asp-controller="User" asp-action="Logout" style="padding:6px 14px;border-radius:50px;background:var(--black);color:var(--white);text-decoration:none;font-size:.88rem;font-weight:500;">Log out</a>
+  </div>
+</nav>
+
+<div class="main">
+  <div class="panel">
+    <div class="panel-header"><h2>Find a trip</h2></div>
+    <div class="panel-body" id="bookingForm">
+
+      <div class="loc-box">
+        <div class="loc-row">
+          <span class="loc-dot"></span>
+          <input class="loc-input" id="pickup" placeholder="Pick-up location" autocomplete="off" readonly/>
+          <button class="loc-locate" onclick="locateUser()" title="Use current location"><i class="bi bi-crosshair2"></i></button>
+          <div id="pickupSuggestions" class="sugg-drop d-none"></div>
+        </div>
+        <div class="loc-row">
+          <span class="loc-dot sq"></span>
+          <input class="loc-input" id="destination" placeholder="Drop-off location" autocomplete="off"/>
+          <div id="destSuggestions" class="sugg-drop d-none"></div>
+        </div>
+      </div>
+      
+      <div style="margin-top:10px; margin-bottom:14px; font-size:0.85rem; display:flex; align-items:center; gap:8px;">
+          <input type="checkbox" id="bookForOther" onchange="togglePickupEdit(this.checked)" style="accent-color:var(--black); cursor:pointer;">
+          <label for="bookForOther" style="cursor:pointer; color:var(--g600); font-weight:500;">Book for someone else</label>
+      </div>
+
+      <div class="row-2">
+        <div class="sel-box"><i class="bi bi-clock"></i><select id="rideMode" onchange="onRideParamsChange()"><option value="Private">Private</option><option value="Shared">Shared</option></select></div>
+        <div class="sel-box"><i class="bi bi-person"></i><select id="seats" onchange="onRideParamsChange()"><option value="1">1 Seat</option><option value="2">2 Seats</option><option value="3">3 Seats</option><option value="4">4 Seats</option></select></div>
+      </div>
+
+      <div class="cab-grid" id="cabGrid">
+        @if(ViewBag.CabTypes != null){
+          foreach(var c in ViewBag.CabTypes){
+            <div class="cab" onclick="selCab(this,@c.BaseFare,@c.PerKmFare)" data-type="@c.Name">
+              <span class="cab-ic"><i class="bi bi-car-front-fill"></i></span>
+              <div class="cab-nm">@c.Name</div>
+              <div class="cab-rt">₹@c.PerKmFare/km</div>
+            </div>
+          }
+        }
+      </div>
+
+      <div class="drv-sugg-panel" id="driverSuggestionsPanel">
+        <div class="drv-sugg-title"><span class="ai-dot"></span>AI Driver Suggestions</div>
+        <div id="driverSuggestionsBody">
+          <div class="drv-sugg-loader"><i class="bi bi-arrow-repeat" style="animation:sp .8s linear infinite;display:inline-block"></i> Finding drivers...</div>
+        </div>
+      </div>
+      <div class="drv-select-hint" id="driverSelectHint">Select a driver above to proceed</div>
+
+      <div class="fare-breakdown" id="fareBreakdown">
+        <div class="fb-title">Price breakdown</div>
+        <div class="fare-step">
+          <div class="fare-step-hdr"><span class="fare-step-num">1</span>Base Solo Trip</div>
+          <div class="fare-step-body" id="step1Text">—</div>
+        </div>
+        <div class="fare-step" id="sharedStep" style="display:none">
+          <div class="fare-step-hdr"><span class="fare-step-num">2</span>AI Shared Advantage</div>
+          <div class="fare-step-body" id="step2Text">—</div>
+        </div>
+        <div class="fare-step">
+          <div class="fare-step-hdr"><span class="fare-step-num" id="step3Num">2</span>Final Estimated Price</div>
+          <div class="fare-final" id="fareDisp">₹—</div>
+        </div>
+      </div>
+
+      <button class="btn-book" id="btnBook" onclick="bookRide()"><i class="bi bi-lightning-charge-fill me-1"></i>Search</button>
+    </div>
+
+    <div class="panel-body d-none" id="searchingPanel">
+      <div class="searching-box">
+        <div class="spin-ring"></div>
+        <div style="font-weight:600;margin-bottom:6px">Connecting to drivers...</div>
+        <div class="timer-num" id="timerNum">2:00</div>
+        <div style="font-size:.8rem;color:var(--g400);margin-top:4px">Request expires in</div>
+        <button class="btn-cancel-srch" onclick="cancelSearch()">Cancel Request</button>
+      </div>
+      <div id="driverInfoContainer"></div>
+    </div>
+
+    <div class="rides-section" id="recentRides">
+      <h4>Your recent rides</h4>
+      @if(Model != null && Model.Any(x => x.Status != "Cancelled")){
+        foreach(var r in Model){
+          if(r.Status == "Cancelled") continue;
+          <div class="ride-row" id="ride-row-@r.Trip_ID">
+            <div>
+              <div class="ride-dest">@r.Destination</div>
+              <div class="ride-meta">@r.PickupLocation · @r.CabType · ₹<span class="ride-fare">@r.TotalFare</span></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              @if(r.Status=="Confirmed"||r.Status=="Pending"){
+                <span class="badge-p">@r.Status</span>
+                <button class="btn-sm-cancel" onclick="cancelRide(@r.Trip_ID)">Cancel</button>
+              } else if(r.Status=="Completed"){
+                <span class="badge-c">Done</span>
+              } else {
+                <span class="badge-x">@r.Status</span>
+              }
+            </div>
+          </div>
+        }
+      } else {
+        <div style="text-align:center;padding:32px 0;color:var(--g400);font-size:.88rem">No rides yet. Book your first trip!</div>
+      }
+    </div>
+  </div>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <button class="locate-fab" onclick="locateUser()" title="My location"><i class="bi bi-crosshair2"></i></button>
+  </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+<script src="/js/signalr-client.js"></script>
+<script src="/js/passenger-signalr-integration.js"></script>
+<script>
+var map=L.map('map',{zoomControl:false}).setView([20.5937,78.9629],5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM',maxZoom:19}).addTo(map);
+L.control.zoom({position:'bottomright'}).addTo(map);
+var pickupCoords,destCoords,routingControl=null,currentBaseFare=0,currentPerKm=0,distance=0;
+var searchInterval=null,currentTripId=null;
+var userMarker=null;
+var driverMarker=null, driverRouteLine=null;
+var driverAnimFrame=null, driverAnimTarget=null, driverAnimCurrent=null;
+var conn=null; // will be set once SignalR connects
+
+// ── Google Maps-style map icons ───────────────────────────────────────────────
+function makeCarIcon(color){
+  color=color||'#276EF1';
+  // Google Maps-style car marker: teardrop shape with car symbol inside
+  var svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 52" width="40" height="52">
+    <defs>
+      <filter id="sh" x="-30%" y="-20%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.4)"/>
+      </filter>
+    </defs>
+    <path d="M20 0C12.27 0 6 6.27 6 14c0 10.5 14 38 14 38s14-27.5 14-38C34 6.27 27.73 0 20 0z" fill="${color}" filter="url(#sh)"/>
+    <circle cx="20" cy="14" r="11" fill="white" opacity="0.95"/>
+    <!-- Car body -->
+    <rect x="13" y="11" width="14" height="8" rx="2" fill="${color}"/>
+    <rect x="15" y="8" width="10" height="6" rx="2" fill="${color}" opacity="0.8"/>
+    <!-- Wheels -->
+    <circle cx="16" cy="19" r="2.2" fill="#333"/>
+    <circle cx="24" cy="19" r="2.2" fill="#333"/>
+    <circle cx="16" cy="19" r="1" fill="#aaa"/>
+    <circle cx="24" cy="19" r="1" fill="#aaa"/>
+  </svg>`;
+  return L.divIcon({html:svg,iconSize:[40,52],iconAnchor:[20,52],popupAnchor:[0,-52],className:''});
+}
+
+function makePassengerIcon(){
+  // Google Maps-style green pin with person
+  var svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 52" width="40" height="52">
+    <defs><filter id="sh2" x="-30%" y="-20%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.4)"/></filter></defs>
+    <path d="M20 0C12.27 0 6 6.27 6 14c0 10.5 14 38 14 38s14-27.5 14-38C34 6.27 27.73 0 20 0z" fill="#22c55e" filter="url(#sh2)"/>
+    <circle cx="20" cy="13" r="6" fill="white"/>
+    <circle cx="20" cy="11" r="3" fill="#22c55e"/>
+    <path d="M13 23c0-3.87 3.13-7 7-7s7 3.13 7 7" fill="#22c55e" opacity="0.6"/>
+  </svg>`;
+  return L.divIcon({html:svg,iconSize:[40,52],iconAnchor:[20,52],popupAnchor:[0,-52],className:''});
+}
+
+function makeDestIcon(){
+  // Google Maps-style red pin with square marker
+  var svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 52" width="40" height="52">
+    <defs><filter id="sh3" x="-30%" y="-20%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.4)"/></filter></defs>
+    <path d="M20 0C12.27 0 6 6.27 6 14c0 10.5 14 38 14 38s14-27.5 14-38C34 6.27 27.73 0 20 0z" fill="#ef4444" filter="url(#sh3)"/>
+    <circle cx="20" cy="14" r="9" fill="white"/>
+    <rect x="15" y="9" width="10" height="10" rx="2" fill="#ef4444"/>
+    <rect x="19" y="7" width="2" height="4" fill="#ef4444"/>
+  </svg>`;
+  return L.divIcon({html:svg,iconSize:[40,52],iconAnchor:[20,52],popupAnchor:[0,-52],className:''});
+}
+
+// ── OSRM accurate routing ────────────────────────────────────────────────────
+async function getOsrmRoute(fromLat,fromLng,toLat,toLng){
+  try{
+    var url=`https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson&steps=false`;
+    var res=await fetch(url);
+    var data=await res.json();
+    if(data.code!=='Ok'||!data.routes.length) return null;
+    var route=data.routes[0];
+    return {
+      coords:route.geometry.coordinates.map(c=>L.latLng(c[1],c[0])),
+      distanceKm:parseFloat((route.distance/1000).toFixed(2)),
+      durationMin:Math.round(route.duration/60)
+    };
+  }catch(e){return null;}
+}
+
+// ── Smooth driver marker animation (Google Maps-style) ────────────────────────
+function updateDriverOnMap(lat,lng){
+  var targetLL=L.latLng(lat,lng);
+  if(!driverMarker){
+    driverMarker=L.marker(targetLL,{icon:makeCarIcon('#276EF1'),zIndexOffset:1000}).addTo(map);
+    driverAnimCurrent=targetLL;
+    driverAnimTarget=targetLL;
+    return;
+  }
+  var prevLL=driverMarker.getLatLng();
+  driverAnimTarget=targetLL;
+  if(driverAnimFrame) cancelAnimationFrame(driverAnimFrame);
+  var startTime=null;
+  var duration=1000;
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function frame(ts){
+    if(!startTime) startTime=ts;
+    var t=Math.min((ts-startTime)/duration,1);
+    // ease-out cubic
+    var ease=1-Math.pow(1-t,3);
+    var pos=L.latLng(lerp(prevLL.lat,driverAnimTarget.lat,ease),lerp(prevLL.lng,driverAnimTarget.lng,ease));
+    driverMarker.setLatLng(pos);
+    if(t<1){
+      driverAnimFrame=requestAnimationFrame(frame);
+    } else {
+      driverAnimFrame=null;
+      driverAnimCurrent=driverAnimTarget;
+    }
+  }
+  driverAnimFrame=requestAnimationFrame(frame);
+}
+
+function togglePickupEdit(checked) {
+  var p = document.getElementById('pickup');
+  p.readOnly = !checked;
+  if (!checked) locateUser();
+}
+
+function locateUser(){
+  if(!navigator.geolocation)return;
+  navigator.geolocation.getCurrentPosition(p=>{
+    var lt=p.coords.latitude,ln=p.coords.longitude;
+    map.setView([lt,ln],15);
+    if(userMarker)map.removeLayer(userMarker);
+    userMarker=L.circleMarker([lt,ln],{radius:10,fillColor:'#276EF1',color:'#fff',weight:3,fillOpacity:1}).addTo(map).bindPopup('Your location').openPopup();
+    pickupCoords=L.latLng(lt,ln);
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lt}&lon=${ln}`,{headers:{'Accept-Language':'en'}})
+      .then(r=>r.json()).then(d=>{
+        document.getElementById('pickup').value=d.display_name||'Current Location';
+        if(destCoords)drawRoute();
+      });
+  });
+}
+
+function getSugg(q,lid){
+  if(q.length<2){document.getElementById(lid).classList.add('d-none');return;}
+  var vb='';
+  // Prefer results near current map view but don't constrain strictly
+  var c=map.getCenter();
+  if(c){
+    vb=`&viewbox=${c.lng-1.5},${c.lat+1.5},${c.lng+1.5},${c.lat-1.5}&bounded=0`;
+  }
+  fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=6&addressdetails=1${vb}`,{headers:{'Accept-Language':'en'}})
+    .then(r=>r.json()).then(data=>{
+      var el=document.getElementById(lid);el.innerHTML='';
+      if(!data.length){el.classList.add('d-none');return;}
+      data.forEach(item=>{
+        var d=document.createElement('div');d.className='sugg-item';
+        // Build a cleaner label: name + city/state
+        var addr=item.address||{};
+        var shortName=addr.road||addr.suburb||addr.neighbourhood||item.display_name.split(',')[0];
+        var city=addr.city||addr.town||addr.village||addr.county||'';
+        var state=addr.state||'';
+        var label=shortName+(city?' · '+city:'')+(state?' · '+state:'');
+        d.innerHTML=`<i class="bi bi-geo-alt" style="color:#999;flex-shrink:0"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span>`;
+        d.title=item.display_name;
+        var tid=lid==='pickupSuggestions'?'pickup':'destination';
+        d.onclick=()=>{
+          document.getElementById(tid).value=label;
+          el.classList.add('d-none');
+          var ll=L.latLng(parseFloat(item.lat),parseFloat(item.lon));
+          if(lid==='pickupSuggestions'){pickupCoords=ll;}else{destCoords=ll;}
+          if(pickupCoords&&destCoords)drawRoute();else map.setView(ll,15);
+        };
+        el.appendChild(d);
+      });
+      el.classList.remove('d-none');
+    }).catch(()=>document.getElementById(lid).classList.add('d-none'));
+}
+document.getElementById('pickup').addEventListener('input',e=>getSugg(e.target.value,'pickupSuggestions'));
+document.getElementById('destination').addEventListener('input',e=>getSugg(e.target.value,'destSuggestions'));
+document.addEventListener('click',e=>{if(!e.target.closest('.loc-row'))document.querySelectorAll('.sugg-drop').forEach(d=>d.classList.add('d-none'));});
+
+function drawRoute(){
+  if(routingControl){
+    if(typeof routingControl.remove==='function') routingControl.remove();
+    else if(typeof routingControl.getPanes==='function') map.removeControl(routingControl);
+    routingControl=null;
+  }
+  // Clear previous markers
+  map.eachLayer(l=>{if(l instanceof L.Marker||l instanceof L.Polyline) map.removeLayer(l);});
+  if(!pickupCoords||!destCoords) return;
+  getOsrmRoute(pickupCoords.lat,pickupCoords.lng,destCoords.lat,destCoords.lng).then(route=>{
+    if(!route) return;
+    var poly=L.polyline(route.coords,{color:'#276EF1',opacity:.85,weight:6}).addTo(map);
+    map.fitBounds(poly.getBounds(),{padding:[50,50]});
+    if(userMarker) map.removeLayer(userMarker);
+    userMarker=L.marker(pickupCoords,{icon:makePassengerIcon()}).addTo(map).bindPopup('<b>Pickup</b>').openPopup();
+    L.marker(destCoords,{icon:makeDestIcon()}).addTo(map).bindPopup('<b>Destination</b>');
+    distance=route.distanceKm;
+    // Update fare display with OSRM-accurate distance
+    onRideParamsChange();
+    // Show distance/time badge on map
+    showRouteInfo(route.distanceKm, route.durationMin);
+    routingControl={remove:()=>{map.removeLayer(poly); var inf=document.getElementById('routeInfoBadge'); if(inf) inf.remove();}};
+  });
+}
+
+function showRouteInfo(km, min){
+  var old=document.getElementById('routeInfoBadge');
+  if(old) old.remove();
+  var badge=document.createElement('div');
+  badge.id='routeInfoBadge';
+  badge.style.cssText='position:absolute;bottom:20px;left:50%;transform:translateX(-50%);z-index:1000;background:rgba(0,0,0,0.75);color:#fff;border-radius:50px;padding:7px 18px;font-size:.82rem;font-weight:600;backdrop-filter:blur(6px);display:flex;align-items:center;gap:12px;pointer-events:none;';
+  badge.innerHTML=`<span>🛣️ ${km} km</span><span style="opacity:.5">|</span><span>⏱️ ~${min} min</span>`;
+  document.querySelector('.map-wrap').appendChild(badge);
+}
+
+function startPassengerTripRoute(){
+  if(!pickupCoords||!destCoords) return;
+  if(routingControl){
+    if(typeof routingControl.remove==='function') routingControl.remove();
+    routingControl=null;
+  }
+  getOsrmRoute(pickupCoords.lat,pickupCoords.lng,destCoords.lat,destCoords.lng).then(route=>{
+    if(!route) return;
+    var poly=L.polyline(route.coords,{color:'#276EF1',opacity:.85,weight:6}).addTo(map);
+    map.fitBounds(poly.getBounds(),{padding:[50,50]});
+    L.marker(pickupCoords,{icon:makePassengerIcon()}).addTo(map).bindPopup('<b>Your Pickup</b>');
+    L.marker(destCoords,{icon:makeDestIcon()}).addTo(map).bindPopup('<b>Destination</b>');
+    routingControl={remove:()=>{map.removeLayer(poly);}};
+  });
+}
+
+function restoreActiveRide(tripId, status, bookingDateStr) {
+  currentTripId = tripId;
+  currentActiveTripId = tripId;
+  $('#bookingForm').addClass('d-none');
+  $('#searchingPanel').removeClass('d-none');
+  // Join trip chat
+  var chatSetup=setInterval(()=>{
+    var c=smartRideSignalR&&smartRideSignalR.connection;
+    if(c&&c.state==='Connected'){
+      clearInterval(chatSetup);
+      c.invoke('JoinTripChat',tripId).catch(()=>{});
+    }
+  },500);
+  
+  if (status === 'Pending') {
+    var bookingTime = new Date(bookingDateStr);
+    var secondsElapsed = Math.floor((new Date() - bookingTime) / 1000);
+    var t = 120 - secondsElapsed;
+    if (t > 0) {
+      $('#timerNum').text(`${Math.floor(t/60)}:${(t%60)<10?'0'+(t%60):(t%60)}`);
+      searchInterval = setInterval(() => {
+        t--;
+        var m = Math.floor(t/60), s = t%60;
+        $('#timerNum').text(`${m}:${s<10?'0'+s:s}`);
+        if(t<=0){clearInterval(searchInterval);cancelRide(currentTripId,true);}
+      }, 1000);
+    } else {
+      cancelRide(currentTripId, true);
+    }
+  } else if (status === 'Confirmed' || status === 'Started') {
+    $('.searching-box').addClass('d-none');
+    $.get('/User/GetRideDetails', { id: tripId }, function(res) {
+      if (res.success && res.data) {
+        var td = res.data;
+        var driver = td.driver;
+        var savedOtp = sessionStorage.getItem('activeOtp_' + tripId) || '1234';
+        
+        // Render driver card
+        $('#driverInfoContainer').html(`
+          <div class="drv-card">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <div class="drv-av"><i class="bi bi-person-fill"></i></div>
+              <div>
+                <div style="font-weight:700;font-size:.95rem">${driver.name} <span style="font-size:0.8rem;color:#f59e0b;margin-left:4px;"><i class="bi bi-star-fill"></i> 4.8</span></div>
+                <div style="font-size:.78rem;color:#666">${driver.vehicleNumber||''} · ${driver.licensePlate||''}</div>
+              </div>
+              ${status === 'Confirmed' ? `
+              <div class="ms-auto text-end" id="otpContainer">
+                  <div style="font-size:0.75rem; color:var(--g600); font-weight:600;">OTP</div>
+                  <div style="font-size:1.4rem; font-weight:700; letter-spacing:2px; color:var(--black);">${savedOtp}</div>
+              </div>` : ''}
+            </div>
+            <div style="font-size:.82rem;color:#666" id="etaTxt">
+              ${status === 'Started' ? '<span class="badge bg-success" style="padding: 4px 10px; border-radius: 50px; font-weight:600;">En Route</span> You are on your way!' : 'Driver is arriving shortly.'}
+            </div>
+          </div>
+          ${status !== 'Completed' ? `
+          <div id="sosSection" style="margin-top:12px">
+            <button id="sosBtnCard" onclick="triggerSOS()" style="width:100%;padding:12px;border-radius:12px;background:#dc2626;color:#fff;border:none;font-size:.9rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;letter-spacing:.04em;box-shadow:0 4px 14px rgba(220,38,38,.35)">
+              <i class="bi bi-exclamation-triangle-fill"></i> SOS — EMERGENCY
+            </button>
+            <div style="font-size:.72rem;color:#666;text-align:center;margin-top:4px">Sends driver info & route to your saved contacts</div>
+          </div>` : ''}`);
+
+        // Draw route on map using OSRM
+        // Also append chat panel
+        setTimeout(()=>appendPassengerChatPanel('driverInfoContainer'),300);
+        Promise.all([
+          fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(td.pickupLocation)}&limit=1`,{headers:{'Accept-Language':'en'}}).then(r=>r.json()),
+          fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(td.destination)}&limit=1`,{headers:{'Accept-Language':'en'}}).then(r=>r.json())
+        ]).then(results=>{
+          if(results[0].length&&results[1].length){
+            pickupCoords=L.latLng(parseFloat(results[0][0].lat),parseFloat(results[0][0].lon));
+            destCoords=L.latLng(parseFloat(results[1][0].lat),parseFloat(results[1][0].lon));
+            if(status==='Started'){
+              startPassengerTripRoute();
+            } else {
+              // Confirmed: show driver approaching with real icon
+              var driverLat=pickupCoords.lat-0.015+Math.random()*0.01;
+              var driverLng=pickupCoords.lng-0.015+Math.random()*0.01;
+              // Draw pickup→destination route
+              startPassengerTripRoute();
+              // Overlay driver marker + route to pickup
+              getOsrmRoute(driverLat,driverLng,pickupCoords.lat,pickupCoords.lng).then(route=>{
+                if(route){
+                  L.polyline(route.coords,{color:'#276EF1',opacity:.7,weight:4,dashArray:'8 4'}).addTo(map);
+                  var dur=route.durationMin;
+                  $('#etaTxt').html(`<span class="eta-pill me-2">~${dur} min</span> Driver is en route to you`);
+                }
+                updateDriverOnMap(driverLat,driverLng);
+              });
+            }
+          }
+        });
+      }
+    });
+  }
+}
+
+var selectedDriverId = null;
+
+function selCab(el,base,pkm){
+  document.querySelectorAll('.cab').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');currentBaseFare=parseFloat(base);currentPerKm=parseFloat(pkm);
+  selectedDriverId = null;
+  calcFare();
+  if(distance>0) fetchDriverSuggestions();
+}
+
+function onRideParamsChange() {
+  calcFare();
+  if (distance > 0 && $('.cab.active').length > 0) {
+    fetchDriverSuggestions();
+  }
+}
+
+function fetchDriverSuggestions(){
+  var cab = $('.cab.active').data('type');
+  var pickup = $('#pickup').val();
+  var dest = $('#destination').val();
+  if(!cab || !pickup) return;
+
+  var panel = document.getElementById('driverSuggestionsPanel');
+  var body  = document.getElementById('driverSuggestionsBody');
+  panel.style.display = 'block';
+  body.innerHTML = '<div class="drv-sugg-loader"><i class="bi bi-arrow-repeat" style="animation:sp .8s linear infinite;display:inline-block"></i> Analysing drivers with AI...</div>';
+  selectedDriverId = null;
+  document.getElementById('driverSelectHint').style.display = 'none';
+
+  var mode = $('#rideMode').val();
+  var seats = parseInt($('#seats').val()) || 1;
+
+  $.get('/User/GetDriverSuggestions',{
+    cabType: cab, distance: distance, pickup: pickup, destination: dest, rideMode: mode, seatsRequired: seats
+  }, function(res){
+    if(!res.success || !res.drivers || res.drivers.length === 0){
+      body.innerHTML = '<div class="drv-sugg-empty"><i class="bi bi-exclamation-circle me-1"></i>No ' + cab + ' drivers available right now. Try another cab type or check back soon.</div>';
+      return;
+    }
+    renderDriverSuggestions(res.drivers, res.cabType, res.capacity);
+  }).fail(function(){
+    body.innerHTML = '<div class="drv-sugg-empty"><i class="bi bi-wifi-off me-1"></i>Could not load driver suggestions.</div>';
+  });
+}
+
+function renderDriverSuggestions(drivers, cabType, capacity){
+  var body = document.getElementById('driverSuggestionsBody');
+  var html = '';
+  var seatsRequired = parseInt($('#seats').val()) || 1;
+  var rideMode = $('#rideMode').val();
+
+  drivers.forEach(function(d, idx){
+    var matchClass = d.matchPercent >= 75 ? 'match-high' : d.matchPercent >= 55 ? 'match-mid' : 'match-low';
+    var cabIcons = {Mini:'🚗', Sedan:'🚙', SUV:'🛻'};
+    var icon = cabIcons[cabType] || '🚗';
+    var remainColor = d.seatsRemaining === 0 ? '#dc2626' : d.seatsRemaining <= 1 ? '#b45309' : '#15803d';
+    var bookedBar = '';
+    for(var s=0;s<capacity;s++){
+      var filled = s < d.seatsBooked;
+      bookedBar += '<span style="display:inline-block;width:18px;height:8px;border-radius:4px;margin-right:3px;background:'+(filled?'#dc2626':'#d1fae5')+';border:1px solid '+(filled?'#fca5a5':'#6ee7b7')+'"></span>';
+    }
+
+    var isUnavailable = d.seatsRemaining < seatsRequired || (rideMode === 'Private' && d.seatsBooked > 0);
+    var cardClass = '';
+    var badgeHtml = '';
+    var onClickAction = '';
+
+    if (isUnavailable) {
+      cardClass = ' unavailable';
+      var reason = 'Unavailable';
+      if (rideMode === 'Private' && d.seatsBooked > 0) {
+        reason = 'Busy';
+      } else if (d.seatsRemaining < seatsRequired) {
+        reason = 'Full';
+      }
+      badgeHtml = `<div class="unavailable-badge">${reason}</div>`;
+      onClickAction = `onclick="Swal.fire({icon:'warning',title:'Driver Unavailable',text:'${reason === 'Busy' ? 'This driver is currently occupied with a private booking.' : 'This cab does not have enough remaining seats for your request.'}',background:'#fff',color:'#000',confirmButtonColor:'#000'})"`;
+    } else {
+      cardClass = d.isRecommended ? ' recommended' : '';
+      badgeHtml = d.isRecommended && idx===0 ? '<div class="ai-badge">✦ AI Recommended</div>' : '';
+      onClickAction = `onclick="selectDriver(${d.driverId}, this)"`;
+    }
+
+    html += `
+    <div class="drv-card-sugg${cardClass}" id="dcard-${d.driverId}" ${onClickAction}>
+      ${badgeHtml}
+      <div class="drv-top-row">
+        <div class="drv-avatar">${icon}</div>
+        <div class="drv-info-main">
+          <div class="drv-name">${d.driverName}</div>
+          <div class="drv-sub">${d.carModel} &nbsp;·&nbsp; ${d.licensePlate}</div>
+        </div>
+        <span class="match-badge ${matchClass}">${d.matchPercent}% Match</span>
+      </div>
+      <div class="seat-row">
+        <div class="seat-chip total">
+          <div class="seat-chip-val">${d.seatsCapacity}</div>
+          <div class="seat-chip-lbl">Total Seats</div>
+        </div>
+        <div class="seat-chip booked">
+          <div class="seat-chip-val">${d.seatsBooked}</div>
+          <div class="seat-chip-lbl">Booked</div>
+        </div>
+        <div class="seat-chip avail">
+          <div class="seat-chip-val" style="color:${remainColor}">${d.seatsRemaining}</div>
+          <div class="seat-chip-lbl">Available</div>
+        </div>
+      </div>
+      <div style="margin-top:8px;font-size:.72rem;color:var(--g600)">${bookedBar} <span style="margin-left:4px;">${d.seatsBooked} booked, ${d.seatsRemaining} free</span></div>
+      <div class="eta-chip"><i class="bi bi-clock"></i> ~${d.etaMinutes} min away &nbsp;·&nbsp; ${d.experience} yr exp</div>
+    </div>`;
+  });
+  body.innerHTML = html;
+  document.getElementById('driverSelectHint').style.display = 'block';
+}
+
+function selectDriver(driverId, el){
+  document.querySelectorAll('.drv-card-sugg').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedDriverId = driverId;
+  document.getElementById('driverSelectHint').style.display = 'none';
+  // Visual confirm
+  var hint = document.createElement('div');
+  hint.style.cssText = 'font-size:.75rem;color:#15803d;font-weight:600;text-align:center;margin-bottom:6px;';
+  hint.textContent = '✓ Driver selected — click Search to confirm booking';
+  var existing = document.getElementById('drv-confirm-msg');
+  if(existing) existing.remove();
+  hint.id = 'drv-confirm-msg';
+  document.getElementById('driverSuggestionsPanel').after(hint);
+}
+
+function calcFare(){
+  if(!currentBaseFare||distance<=0)return;
+  var mode=document.getElementById('rideMode').value;
+  var pickup=document.getElementById('pickup').value;
+  var dest=document.getElementById('destination').value;
+  var cab=$('.cab.active').data('type')||'';
+  var solo=Math.round(currentBaseFare+(distance*currentPerKm));
+
+  function showPrivateFare(){
+    document.getElementById('fareBreakdown').style.display='block';
+    document.getElementById('sharedStep').style.display='none';
+    document.getElementById('step3Num').textContent='2';
+    document.getElementById('step1Text').innerHTML='<strong>'+distance+' KM</strong> journey — Private ride: <strong>₹'+solo+'</strong>';
+    document.getElementById('fareDisp').textContent='₹'+solo;
+  }
+
+  if(mode!=='Shared'||!dest){
+    showPrivateFare();
+    return;
+  }
+
+  $.get('/User/GetFareEstimate',{
+    pickup:pickup,destination:dest,rideMode:mode,cabType:cab,
+    distance:distance,baseFare:currentBaseFare,perKmFare:currentPerKm
+  },d=>{
+    document.getElementById('fareBreakdown').style.display='block';
+    document.getElementById('sharedStep').style.display='block';
+    document.getElementById('step3Num').textContent='3';
+    document.getElementById('step1Text').innerHTML='<strong>'+distance+' KM</strong> journey — Solo price: <strong>₹'+d.soloFare+'</strong>';
+    if(d.passengerCount>=2){
+      document.getElementById('step2Text').innerHTML='<strong>'+d.overlapKm+' KM</strong> overlap with '+d.passengerCount+' passengers! Reduced by <span class="fare-savings">₹'+d.savings+'</span> ('+d.discountPercent+'% off)<br>'+d.sharedNote;
+    } else {
+      document.getElementById('step2Text').innerHTML='No matched passengers yet. When a <strong>2nd passenger</strong> joins your route, fare drops by <strong>25%</strong>.';
+    }
+    document.getElementById('fareDisp').textContent='₹'+d.finalFare;
+  }).fail(function(){
+    document.getElementById('fareBreakdown').style.display='block';
+    document.getElementById('sharedStep').style.display='block';
+    document.getElementById('step3Num').textContent='3';
+    document.getElementById('step1Text').innerHTML='<strong>'+distance+' KM</strong> journey — Solo price: <strong>₹'+solo+'</strong>';
+    document.getElementById('step2Text').innerHTML='Shared discount applies when matched with another passenger.';
+    document.getElementById('fareDisp').textContent='₹'+solo;
+  });
+}
+
+function bookRide(){
+  var p=$('#pickup').val(),d=$('#destination').val();
+  var cab=$('.cab.active').data('type');
+  var fare=$('#fareDisp').text().replace('₹','').trim();
+  if(!p||!d||!cab||distance<=0){Swal.fire({icon:'warning',title:'Missing details',text:'Select locations, cab type and route.',background:'#fff',color:'#000',confirmButtonColor:'#000'});return;}
+  // Warn if suggestions loaded but no driver selected
+  var panel = document.getElementById('driverSuggestionsPanel');
+  if(panel.style.display !== 'none' && !selectedDriverId){
+    var cards = document.querySelectorAll('.drv-card-sugg');
+    if(cards.length > 0){
+      Swal.fire({icon:'info',title:'Select a driver',text:'Please select one of the suggested drivers before booking.',background:'#fff',color:'#000',confirmButtonColor:'#000'});
+      return;
+    }
+  }
+  var postData = {PickupLocation:p,Destination:d,RideMode:$('#rideMode').val(),Seats:$('#seats').val(),CabType:cab,TotalFare:fare,Distance:distance,BookingDate:new Date().toISOString()};
+  // Include GPS coords for server-side distance validation
+  if(pickupCoords) { postData.PickupLat=pickupCoords.lat; postData.PickupLng=pickupCoords.lng; }
+  if(destCoords)   { postData.DropLat=destCoords.lat;    postData.DropLng=destCoords.lng; }
+  if(selectedDriverId) postData.Driver_ID = selectedDriverId;
+  $.ajax({url:'/User/BookRide',type:'POST',
+    data: postData,
+    success:r=>{
+      if(r.success){
+        currentTripId=r.tripId;
+        // Update fare display with server-confirmed value
+        if(r.confirmedFare){
+          document.getElementById('fareDisp').textContent='₹'+r.confirmedFare;
+        }
+        if(r.confirmedDistance){
+          distance=parseFloat(r.confirmedDistance);
+        }
+        $('#bookingForm').addClass('d-none');$('#searchingPanel').removeClass('d-none');
+        // Show confirmed fare in searching panel
+        var fareHtml=r.confirmedFare?`<div style="text-align:center;margin-top:8px;font-size:.9rem;font-weight:600;color:var(--g800)">Estimated Fare: <span style="color:var(--black);font-size:1.1rem">₹${r.confirmedFare}</span></div>`:'';
+        if(fareHtml && !document.getElementById('confirmedFareDisplay')){
+          var fd=document.createElement('div');fd.id='confirmedFareDisplay';fd.innerHTML=fareHtml;
+          document.querySelector('.searching-box').appendChild(fd);
+        }
+        var t=120;
+        searchInterval=setInterval(()=>{
+          t--;var m=Math.floor(t/60),s=t%60;
+          $('#timerNum').text(`${m}:${s<10?'0'+s:s}`);
+          if(t<=0){clearInterval(searchInterval);cancelRide(currentTripId,true);}
+        },1000);
+      } else Swal.fire('Error',r.message,'error');
+    }
+  });
+}
+
+function cancelSearch(){
+  if(searchInterval)clearInterval(searchInterval);
+  if(currentTripId)cancelRide(currentTripId,false);
+  $('#searchingPanel').addClass('d-none');$('#bookingForm').removeClass('d-none');currentTripId=null;
+}
+
+function cancelRide(id,auto){
+  if(auto){
+    $.post('/User/CancelRide',{id},()=>Swal.fire({title:'Timed out',text:'No driver found.',icon:'info',background:'#fff',color:'#000',confirmButtonColor:'#000'}).then(()=>location.reload()));
+    return;
+  }
+  Swal.fire({title:'Cancel ride?',icon:'warning',showCancelButton:true,confirmButtonColor:'#000',cancelButtonColor:'#888',background:'#fff',color:'#000',confirmButtonText:'Yes, cancel'}).then(res=>{
+    if(res.isConfirmed)$.post('/User/CancelRide',{id},r=>{if(r.success)location.reload();});
+  });
+}
+
+// SignalR: driver accepted
+document.addEventListener('tripAccepted',e=>{
+  var td=e.detail;
+  if(searchInterval)clearInterval(searchInterval);
+  $('.searching-box').addClass('d-none');
+  
+  // Save OTP in sessionStorage for recovery on reload
+  sessionStorage.setItem('activeOtp_' + td.tripId, td.otp);
+
+  $('#driverInfoContainer').html(`
+    <div class="drv-card">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="drv-av"><i class="bi bi-person-fill"></i></div>
+        <div>
+          <div style="font-weight:700;font-size:.95rem">${td.driver.name} <span style="font-size:0.8rem;color:#f59e0b;margin-left:4px;"><i class="bi bi-star-fill"></i> 4.8</span></div>
+          <div style="font-size:.78rem;color:#666">${td.driver.vehicleNumber||''} · ${td.driver.licensePlate||''}</div>
+        </div>
+        <div class="ms-auto text-end" id="otpContainer">
+            <div style="font-size:0.75rem; color:var(--g600); font-weight:600;">OTP</div>
+            <div style="font-size:1.4rem; font-weight:700; letter-spacing:2px; color:var(--black);">${td.otp || '1234'}</div>
+        </div>
+      </div>
+      <div style="font-size:.82rem;color:#666" id="etaTxt">Finding fastest route to you...</div>
+      <div style="margin-top:12px">
+        <button onclick="triggerSOS()" style="width:100%;padding:11px;border-radius:12px;background:#dc2626;color:#fff;border:none;font-size:.88rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 14px rgba(220,38,38,.35)">
+          <i class="bi bi-exclamation-triangle-fill"></i> SOS — EMERGENCY
+        </button>
+        <div style="font-size:.72rem;color:#999;text-align:center;margin-top:4px">Sends driver info &amp; route to saved contacts</div>
+      </div>
+    </div>`);
+  // Store driver info for SOS
+  window.currentDriverInfo = td.driver;
+  window.currentTripInfo = { pickup: document.getElementById('pickup')?.value||'', destination: document.getElementById('destination')?.value||'' };
+  // Join trip chat
+  if(conn&&conn.state===signalR.HubConnectionState.Connected){
+    conn.invoke('JoinTripChat',td.tripId).catch(()=>{});
+    currentActiveTripId=td.tripId;
+  }
+  // Append chat panel
+  appendPassengerChatPanel('driverInfoContainer');
+  if(td.driver.lat&&td.driver.lng&&pickupCoords){
+    if(routingControl&&typeof routingControl.remove==='function') routingControl.remove();
+    // Draw driver → pickup route via OSRM
+    getOsrmRoute(td.driver.lat,td.driver.lng,pickupCoords.lat,pickupCoords.lng).then(route=>{
+      if(!route) return;
+      var poly=L.polyline(route.coords,{color:'#276EF1',opacity:.8,weight:5}).addTo(map);
+      map.fitBounds(poly.getBounds(),{padding:[30,30]});
+      updateDriverOnMap(td.driver.lat,td.driver.lng);
+      L.marker(pickupCoords,{icon:makePassengerIcon()}).addTo(map).bindPopup('Your pickup');
+      var km=route.distanceKm,mn=route.durationMin;
+      $('#etaTxt').html(`<span class="eta-pill me-2">~${mn} min</span> Driver is ${km} km away by road`);
+      routingControl={remove:()=>map.removeLayer(poly)};
+    });
+  }
+});
+
+// SignalR: fare updated
+document.addEventListener('fareUpdated', e => {
+  var fd = e.detail;
+  var row = document.getElementById('ride-row-' + fd.tripId);
+  if (row) {
+    var fareSpan = row.querySelector('.ride-fare');
+    if (fareSpan) {
+      fareSpan.textContent = fd.newFare;
+      // Brief visual flash effect to indicate updated fare
+      fareSpan.style.transition = 'color 0.3s ease, font-weight 0.3s ease';
+      fareSpan.style.color = '#276EF1';
+      fareSpan.style.fontWeight = 'bold';
+      setTimeout(() => {
+        fareSpan.style.color = '';
+        fareSpan.style.fontWeight = '';
+      }, 3000);
+    }
+  }
+});
+
+document.addEventListener('tripStatusUpdate',e=>{
+  var td = e.detail;
+  if (td.status === 'Started') {
+      $('#otpContainer').remove();
+      $('#etaTxt').html('<span class="badge bg-success" style="padding: 4px 10px; border-radius: 50px; font-weight:600;">En Route</span> You are on your way!');
+      startPassengerTripRoute();
+  } else if(td.status === 'Completed') {
+      if (searchInterval) { clearInterval(searchInterval); searchInterval = null; }
+      // Payment is handled by PaymentRequested event from driver's CompleteRide
+      // This fires when status=Completed in case payment event didn't reach
+      if(!window._paymentModalShown) showFeedbackModal();
+  }
+});
+
+// ── Payment Gateway Modal ─────────────────────────────────────────────────────
+document.addEventListener('PaymentRequested', e => {
+  var pd = e.detail;
+  window._paymentModalShown = true;
+  if (searchInterval) { clearInterval(searchInterval); searchInterval = null; }
+
+  var upiHasQr = pd.qrCodePath && pd.qrCodePath.length > 0;
+  var upiId = pd.driverUpiId || '';
+
+  Swal.fire({
+    title: '💳 Complete Payment',
+    html: `
+      <div style="text-align:center;padding:4px 0 8px">
+        <div style="font-size:2.2rem;font-weight:800;color:#000;letter-spacing:-1px;margin-bottom:4px">₹${pd.amount}</div>
+        <div style="font-size:.83rem;color:#666;margin-bottom:18px">Pay <strong>${pd.driverName}</strong> for this ride</div>
+
+        <div style="display:flex;gap:10px;justify-content:center;margin-bottom:18px" id="pmMethodRow">
+          <button id="btnCash" type="button" onclick="window._selectPm('cash')"
+            style="flex:1;max-width:140px;padding:13px 8px;border-radius:12px;background:#000;color:#fff;border:2px solid #000;font-size:.88rem;font-weight:700;cursor:pointer;transition:.2s">
+            💵 Cash
+          </button>
+          <button id="btnUpi" type="button" onclick="window._selectPm('upi')"
+            style="flex:1;max-width:140px;padding:13px 8px;border-radius:12px;background:#f8f8f8;color:#000;border:2px solid #e0e0e0;font-size:.88rem;font-weight:700;cursor:pointer;transition:.2s">
+            📱 UPI
+          </button>
+        </div>
+
+        <div id="cashSection" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:14px;font-size:.85rem;color:#166534;font-weight:600">
+          ✅ Pay ₹${pd.amount} in cash to the driver
+        </div>
+
+        <div id="upiSection" style="display:none;text-align:center">
+          ${upiHasQr ? `
+            <div style="background:#f8f8f8;border-radius:12px;padding:16px;display:inline-block;margin-bottom:10px">
+              <img src="${pd.qrCodePath}" alt="UPI QR" style="width:210px;height:210px;border-radius:8px;display:block"/>
+            </div>
+            <div style="font-size:.78rem;color:#666;margin-bottom:6px">Scan with GPay · PhonePe · Paytm · Any UPI app</div>
+          ` : ''}
+          ${upiId ? `
+            <div style="background:#f8f8f8;border:1.5px dashed #e0e0e0;border-radius:10px;padding:10px 14px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <span style="font-size:.88rem;font-weight:700;color:#000">${upiId}</span>
+              <button type="button" onclick="navigator.clipboard.writeText('${upiId}').then(()=>Swal.showValidationMessage('UPI ID copied ✓'))"
+                style="padding:5px 10px;border-radius:8px;background:#000;color:#fff;border:none;font-size:.72rem;font-weight:600;cursor:pointer">Copy</button>
+            </div>` : ''}
+          ${upiHasQr ? `
+            <div style="margin-bottom:10px">
+              <button type="button" onclick="copyQrLink('${pd.qrCodePath}')"
+                style="padding:7px 14px;border-radius:8px;background:#fff;border:1.5px solid #e0e0e0;font-size:.76rem;font-weight:600;cursor:pointer">
+                📋 Copy QR Link
+              </button>
+            </div>` : ''}
+          <input id="upiRef" type="text" placeholder="Enter UPI transaction ref. (optional)"
+            style="width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:.83rem;font-family:inherit;outline:none;box-sizing:border-box"/>
+        </div>
+      </div>`,
+    showCancelButton: false,
+    confirmButtonText: 'Confirm & Continue',
+    confirmButtonColor: '#000',
+    allowOutsideClick: false,
+    background: '#fff',
+    color: '#000',
+    didOpen: () => {
+      window._pmMethod = 'cash';
+      window._selectPm = function(m) {
+        window._pmMethod = m;
+        var btnCash = document.getElementById('btnCash');
+        var btnUpi  = document.getElementById('btnUpi');
+        var cashSec = document.getElementById('cashSection');
+        var upiSec  = document.getElementById('upiSection');
+        if (m === 'cash') {
+          btnCash.style.background='#000'; btnCash.style.color='#fff'; btnCash.style.borderColor='#000';
+          btnUpi.style.background='#f8f8f8'; btnUpi.style.color='#000'; btnUpi.style.borderColor='#e0e0e0';
+          cashSec.style.display='block'; upiSec.style.display='none';
+        } else {
+          btnUpi.style.background='#000'; btnUpi.style.color='#fff'; btnUpi.style.borderColor='#000';
+          btnCash.style.background='#f8f8f8'; btnCash.style.color='#000'; btnCash.style.borderColor='#e0e0e0';
+          upiSec.style.display='block'; cashSec.style.display='none';
+        }
+      };
+    },
+    preConfirm: () => {
+      var method = window._pmMethod || 'cash';
+      var ref = (method === 'upi' && document.getElementById('upiRef')) ? document.getElementById('upiRef').value.trim() : null;
+      return fetch('/User/ConfirmPayment', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ tripId: pd.tripId, method: method, transactionRef: ref })
+      }).then(r => r.json()).then(res => {
+        if (!res.success) Swal.showValidationMessage('Payment error: ' + (res.message||''));
+      }).catch(() => Swal.showValidationMessage('Network error. Please try again.'));
+    }
+  }).then(() => showFeedbackModal());
+});
+
+// ── Feedback / Star Rating Modal ──────────────────────────────────────────────
+function showFeedbackModal() {
+  Swal.fire({
+    title: '🎉 You reached your destination!',
+    html: '<p style="margin-bottom:14px;color:#666">How was your ride?</p>' +
+          '<div style="font-size:2.6rem;color:#f59e0b;cursor:pointer;letter-spacing:4px" id="starRatingContainer">' +
+          '<i class="bi bi-star rate-star" data-val="1"></i>' +
+          '<i class="bi bi-star rate-star" data-val="2"></i>' +
+          '<i class="bi bi-star rate-star" data-val="3"></i>' +
+          '<i class="bi bi-star rate-star" data-val="4"></i>' +
+          '<i class="bi bi-star rate-star" data-val="5"></i>' +
+          '</div>',
+    showCancelButton: true,
+    confirmButtonText: 'Submit',
+    cancelButtonText: 'Skip',
+    confirmButtonColor: '#000',
+    background: '#fff',
+    color: '#000',
+    didOpen: () => {
+      let stars = document.querySelectorAll('.rate-star');
+      stars.forEach(s => {
+        s.addEventListener('click', e => {
+          let val = parseInt(e.target.getAttribute('data-val'));
+          stars.forEach(st => {
+            if (parseInt(st.getAttribute('data-val')) <= val) st.classList.replace('bi-star','bi-star-fill');
+            else st.classList.replace('bi-star-fill','bi-star');
+          });
+        });
+      });
+    }
+  }).then(() => { window._paymentModalShown = false; location.reload(); });
+}
+
+function copyQrLink(path) {
+  if (!path) return;
+  var url = window.location.origin + path;
+  navigator.clipboard.writeText(url).then(() => {
+    Swal.fire({toast:true,position:'top-end',icon:'success',title:'QR link copied!',showConfirmButton:false,timer:2000});
+  }).catch(() => prompt('Copy this link:', url));
+}
+
+// Auto-locate user on load
+$(document).ready(function() {
+  locateUser();
+  @if (activeRide != null)
+  {
+      <text>
+      setTimeout(function() {
+          restoreActiveRide(@activeRide.Trip_ID, '@activeRide.Status', '@activeRide.BookingDate.ToString("yyyy-MM-ddTHH:mm:ss")');
+      }, 1000);
+      </text>
+  }
+});
+</script>
+
+<!-- SOS Modal -->
+<div id="sosModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:9500;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:20px;width:420px;max-width:95vw;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <div style="text-align:center;margin-bottom:20px">
+      <div style="width:64px;height:64px;border-radius:50%;background:#fef2f2;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:2rem">🚨</div>
+      <h3 style="font-size:1.2rem;font-weight:700;color:#dc2626;margin-bottom:6px">Emergency SOS</h3>
+      <p style="font-size:.83rem;color:#666">Alert will be sent to your saved emergency contacts with driver details and your current route.</p>
+    </div>
+    <div id="sosContactsList" style="margin-bottom:16px;max-height:180px;overflow-y:auto"></div>
+    <div style="font-size:.78rem;color:#999;text-align:center;margin-bottom:14px" id="sosNoContacts" style="display:none">
+      No saved contacts found. <a href="/User/SavedContacts" style="color:#000;font-weight:600">Add contacts →</a>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button onclick="document.getElementById('sosModal').style.display='none'" style="flex:1;padding:12px;border-radius:12px;background:#f8f8f8;border:1.5px solid #e0e0e0;font-size:.88rem;font-weight:600;cursor:pointer">Cancel</button>
+      <button onclick="confirmSOS()" style="flex:2;padding:12px;border-radius:12px;background:#dc2626;color:#fff;border:none;font-size:.88rem;font-weight:700;cursor:pointer">Send SOS Alert</button>
+    </div>
+  </div>
+</div>
+
+<!-- Saved Contacts Page Modal -->
+<div id="contactsModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:9500;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:20px;width:460px;max-width:95vw;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.3);max-height:90vh;overflow-y:auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+      <h3 style="font-size:1.1rem;font-weight:700">Saved Contacts</h3>
+      <button onclick="document.getElementById('contactsModal').style.display='none'" style="border:none;background:none;font-size:1.4rem;cursor:pointer;color:#666">×</button>
+    </div>
+    <div id="contactsList" style="margin-bottom:16px"></div>
+    <hr style="margin:14px 0"/>
+    <h5 style="font-size:.9rem;font-weight:700;margin-bottom:12px">Add New Contact</h5>
+    <div style="display:grid;gap:10px">
+      <input id="newContactName" placeholder="Full Name" style="padding:11px 14px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:.88rem;outline:none;font-family:inherit"/>
+      <input id="newContactPhone" placeholder="Phone Number" type="tel" style="padding:11px 14px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:.88rem;outline:none;font-family:inherit"/>
+      <input id="newContactRel" placeholder="Relationship (e.g. Mom, Friend)" style="padding:11px 14px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:.88rem;outline:none;font-family:inherit"/>
+      <button onclick="saveNewContact()" style="padding:12px;border-radius:10px;background:#000;color:#fff;border:none;font-size:.88rem;font-weight:600;cursor:pointer">Add Contact</button>
+    </div>
+  </div>
+</div>
+
+<script>
+window.currentDriverInfo = window.currentDriverInfo || null;
+window.currentTripInfo = window.currentTripInfo || { pickup:'', destination:'' };
+var currentActiveTripId = null;
+
+// ── Passenger chat helpers ────────────────────────────────────────────────────
+function escapeHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function appendPassengerChatPanel(containerId){
+  var container=document.getElementById(containerId);
+  if(!container) return;
+  if(document.getElementById('passengerChatPanel')) return; // already added
+  var panel=document.createElement('div');
+  panel.id='passengerChatPanel';
+  panel.className='chat-panel';
+  panel.innerHTML=`
+    <div class="chat-panel-title"><span class="chat-dot"></span> Chat with Driver</div>
+    <div class="chat-quick-row">
+      <button class="qmsg-chip" onclick="sendPassengerQuickMsg('I\\'m outside, waiting.')">📍 I'm outside</button>
+      <button class="qmsg-chip" onclick="sendPassengerQuickMsg('Please call me.')">📞 Call me</button>
+      <button class="qmsg-chip" onclick="sendPassengerQuickMsg('Where are you?')">🗺️ Where are you?</button>
+      <button class="qmsg-chip" onclick="sendPassengerQuickMsg('Be there in 2 mins.')">⏱️ 2 mins</button>
+      <button class="qmsg-chip" onclick="sendPassengerQuickMsg('Don\\'t cancel, I\\'m coming!')">🙏 Don\\'t cancel</button>
+      <button class="qmsg-chip" onclick="sendPassengerQuickMsg('I\\'m at the main gate.')">🚪 Main gate</button>
+    </div>
+    <div class="chat-msgs" id="passengerChatMsgs"></div>
+    <div class="chat-input-row">
+      <textarea class="chat-input-pass" id="passengerChatInput" placeholder="Type message..." rows="2"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendPassengerChatMsg();}"></textarea>
+      <button class="btn-send-chat" onclick="sendPassengerChatMsg()"><i class="bi bi-send-fill"></i></button>
+    </div>`;
+  container.appendChild(panel);
+}
+
+function appendChatBubble(containerEl,msg,isSent){
+  var d=document.createElement('div');
+  d.className='chat-bubble '+(isSent?'sent':'recv');
+  d.innerHTML=`<div>${escapeHtml(msg.message||msg)}</div><div class="bubble-time">${msg.timestamp||''}</div>`;
+  containerEl.appendChild(d);
+  containerEl.scrollTop=containerEl.scrollHeight;
+}
+
+function sendPassengerQuickMsg(text){
+  sendRawChatMsg(text);
+}
+
+function sendPassengerChatMsg(){
+  var inp=document.getElementById('passengerChatInput');
+  var msg=(inp.value||'').trim();
+  if(!msg) return;
+  sendRawChatMsg(msg);
+  inp.value='';
+}
+
+function sendRawChatMsg(text){
+  var tripId=currentActiveTripId;
+  var userId=parseInt(document.getElementById('userId').value);
+  var userName='@userName';
+  var c=conn||(smartRideSignalR&&smartRideSignalR.connection);
+  if(!tripId||!c||c.state!==signalR.HubConnectionState.Connected){
+    Swal.fire({toast:true,position:'top-end',icon:'warning',title:'Not connected to chat',showConfirmButton:false,timer:2000});
+    return;
+  }
+  c.invoke('SendTripMessage',tripId,'passenger',userName,text).catch(()=>{});
+  // Optimistically show sent bubble
+  var msgBox=document.getElementById('passengerChatMsgs');
+  if(msgBox) appendChatBubble(msgBox,{message:text,timestamp:new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:false})},true);
+}
+
+function triggerSOS(){
+  var uid = parseInt(document.getElementById('userId').value);
+  fetch('/User/GetSavedContacts?userId='+uid)
+    .then(r=>r.json()).then(data=>{
+      var list = document.getElementById('sosContactsList');
+      var noC = document.getElementById('sosNoContacts');
+      list.innerHTML='';
+      if(!data.contacts||data.contacts.length===0){
+        noC.style.display='block'; list.style.display='none';
+      } else {
+        noC.style.display='none'; list.style.display='block';
+        data.contacts.forEach(c=>{
+          list.innerHTML+=`<div style="display:flex;align-items:center;gap:10px;padding:10px;background:#f8f8f8;border-radius:10px;margin-bottom:7px">
+            <div style="width:36px;height:36px;border-radius:50%;background:#fee2e2;display:flex;align-items:center;justify-content:center;font-size:1.1rem">👤</div>
+            <div><div style="font-weight:600;font-size:.87rem">${c.name}</div><div style="font-size:.76rem;color:#666">${c.phone} · ${c.relationship||'Contact'}</div></div>
+            ${c.isPrimary?'<span style="margin-left:auto;font-size:.7rem;font-weight:700;background:#fef2f2;color:#dc2626;padding:2px 8px;border-radius:50px">PRIMARY</span>':''}
+          </div>`;
+        });
+      }
+      document.getElementById('sosModal').style.display='flex';
+    });
+}
+
+function confirmSOS(){
+  var d = window.currentDriverInfo;
+  var t = window.currentTripInfo;
+  var pickup = t.pickup || document.getElementById('pickup')?.value || 'Unknown';
+  var dest = t.destination || document.getElementById('destination')?.value || 'Unknown';
+  var driverName = d ? d.name : 'Unknown';
+  var vehicle = d ? (d.vehicleNumber||'') : '';
+  var plate = d ? (d.licensePlate||'') : '';
+  var mapsLink = pickup ? `https://maps.google.com/?q=${encodeURIComponent(pickup)}` : '';
+  var msg = `🚨 EMERGENCY ALERT from SmartRide passenger!\n\nDriver: ${driverName}\nVehicle: ${vehicle} (${plate})\nPickup: ${pickup}\nDestination: ${dest}\nRoute: ${mapsLink}\n\nPlease check on me immediately!`;
+  
+  var uid = parseInt(document.getElementById('userId').value);
+  fetch('/User/SendSOS', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({userId: uid, message: msg, pickup: pickup, destination: dest, driverName: driverName, vehicleInfo: vehicle+' '+plate})
+  }).then(r=>r.json()).then(res=>{
+    document.getElementById('sosModal').style.display='none';
+    Swal.fire({title:res.success?'SOS Sent!':'Error',text:res.message,icon:res.success?'success':'error',confirmButtonColor:'#000',background:'#fff',color:'#000'});
+  });
+}
+
+function openContactsManager(){
+  loadContacts();
+  document.getElementById('contactsModal').style.display='flex';
+}
+
+function loadContacts(){
+  var uid = parseInt(document.getElementById('userId').value);
+  fetch('/User/GetSavedContacts?userId='+uid).then(r=>r.json()).then(data=>{
+    var list = document.getElementById('contactsList');
+    list.innerHTML='';
+    if(!data.contacts||data.contacts.length===0){
+      list.innerHTML='<div style="text-align:center;color:#999;padding:20px;font-size:.85rem">No saved contacts yet</div>';
+      return;
+    }
+    data.contacts.forEach(c=>{
+      list.innerHTML+=`<div style="display:flex;align-items:center;gap:10px;padding:12px;border:1.5px solid #e8e8e8;border-radius:12px;margin-bottom:8px">
+        <div style="flex:1"><div style="font-weight:600;font-size:.88rem">${c.name}</div><div style="font-size:.76rem;color:#666">${c.phone} · ${c.relationship||'Contact'}</div></div>
+        <button onclick="deleteContact(${c.id})" style="border:none;background:none;color:#dc2626;cursor:pointer;font-size:.85rem;font-weight:600">Remove</button>
+      </div>`;
+    });
+  });
+}
+
+function saveNewContact(){
+  var name=document.getElementById('newContactName').value.trim();
+  var phone=document.getElementById('newContactPhone').value.trim();
+  var rel=document.getElementById('newContactRel').value.trim();
+  if(!name||!phone){Swal.fire({toast:true,position:'top-end',icon:'warning',title:'Name and phone required',showConfirmButton:false,timer:2200});return;}
+  var uid=parseInt(document.getElementById('userId').value);
+  fetch('/User/AddSavedContact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId:uid,name,phone,relationship:rel})})
+    .then(r=>r.json()).then(res=>{
+      if(res.success){
+        document.getElementById('newContactName').value='';
+        document.getElementById('newContactPhone').value='';
+        document.getElementById('newContactRel').value='';
+        loadContacts();
+        Swal.fire({toast:true,position:'top-end',icon:'success',title:'Contact saved!',showConfirmButton:false,timer:2000});
+      }
+    });
+}
+
+function deleteContact(id){
+  fetch('/User/DeleteSavedContact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})})
+    .then(r=>r.json()).then(res=>{ if(res.success) loadContacts(); });
+}
+
+// ── SignalR chat for passenger ────────────────────────────────────────────────
+// The main SignalR connection is set up in signalr-client.js + passenger-signalr-integration.js
+// We wire chat directly onto the raw connection once it's available
+document.addEventListener('DOMContentLoaded',()=>{
+  // Poll until signalR connection is ready
+  var chatSetupInterval=setInterval(()=>{
+    var c=smartRideSignalR&&smartRideSignalR.connection;
+    if(c&&c.state==='Connected'){
+      clearInterval(chatSetupInterval);
+      // expose as `conn` for sendRawChatMsg and other functions
+      conn = c;
+      c.on('ReceiveTripMessage',payload=>{
+        var msgBox=document.getElementById('passengerChatMsgs');
+        if(!msgBox){
+          // Show toast if chat panel not visible yet
+          if(payload.senderRole!=='passenger')
+            Swal.fire({toast:true,position:'top-end',icon:'info',title:'Driver: '+escapeHtml(payload.message||''),showConfirmButton:false,timer:4000});
+          return;
+        }
+        var isSent=(payload.senderRole==='passenger');
+        // Avoid duplicate optimistic bubbles for sent messages
+        if(!isSent){
+          appendChatBubble(msgBox,payload,false);
+          playMsgSound();
+        }
+      });
+      c.on('DriverLocationUpdate',locationData=>{
+        if(locationData&&locationData.latitude&&locationData.longitude){
+          updateDriverOnMap(parseFloat(locationData.latitude),parseFloat(locationData.longitude));
+        }
+      });
+    }
+  },500);
+});
+
+// soft ping sound for incoming message
+function playMsgSound(){
+  try{var ctx=new(window.AudioContext||window.webkitAudioContext)();var o=ctx.createOscillator();var g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=880;g.gain.setValueAtTime(0.15,ctx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.3);o.start();o.stop(ctx.currentTime+0.3);}catch(e){}
+}
+</script>
+</body>
+</html>

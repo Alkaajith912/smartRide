@@ -1,0 +1,50 @@
+## .NET / C# gitignore
+
+# Build outputs
+bin/
+obj/
+
+# User-specific files
+*.user
+*.suo
+*.userprefs
+*.DotSettings.user
+
+# Visual Studio
+.vs/
+*.rsuser
+.vs/
+
+# Rider
+.idea/
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Runtime & logs
+*.log
+*.tmp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# ASP.NET specific
+wwwroot/lib/
+appsettings.Development.json
+
+# Generated QR codes (runtime artefacts — not source)
+wwwroot/qr/
+
+# Entity Framework Migrations designer snapshots are committed, but local DB files are not
+*.db
+*.mdf
+*.ldf
+
+# User secrets
+secrets.json

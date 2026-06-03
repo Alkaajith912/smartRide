@@ -1,0 +1,395 @@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>SmartRide - Create account</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box
+            }
+
+            :root {
+                --black: #000;
+                --white: #fff;
+                --g50: #f8f8f8;
+                --g100: #eee;
+                --g200: #e0e0e0;
+                --g400: #9e9e9e;
+                --g600: #616161
+            }
+
+            body {
+                font-family: 'Inter',sans-serif;
+                background: var(--g50);
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column
+            }
+
+            nav {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0 40px;
+                height: 60px;
+                background: var(--white);
+                border-bottom: 1px solid var(--g100)
+            }
+
+            .nav-logo {
+                font-size: 1.25rem;
+                font-weight: 700;
+                letter-spacing: -.5px;
+                text-decoration: none;
+                color: var(--black)
+            }
+
+            .nav-link-item {
+                padding: 8px 16px;
+                border-radius: 50px;
+                font-size: .88rem;
+                font-weight: 500;
+                color: var(--black);
+                text-decoration: none;
+                transition: .2s
+            }
+
+                .nav-link-item:hover {
+                    background: var(--g100)
+                }
+
+            .nav-btn {
+                padding: 9px 20px;
+                border-radius: 50px;
+                font-size: .88rem;
+                font-weight: 600;
+                background: var(--black);
+                color: var(--white);
+                text-decoration: none
+            }
+
+            .page {
+                flex: 1;
+                display: flex;
+                align-items: flex-start;
+                justify-content: center;
+                padding: 40px 20px;
+                overflow-y: auto
+            }
+
+            .card {
+                background: var(--white);
+                border-radius: 20px;
+                padding: 36px;
+                width: 100%;
+                max-width: 480px;
+                border: 1px solid var(--g200)
+            }
+
+                .card h1 {
+                    font-size: 1.5rem;
+                    font-weight: 700;
+                    letter-spacing: -.5px;
+                    margin-bottom: 6px
+                }
+
+                .card p {
+                    font-size: .88rem;
+                    color: var(--g600);
+                    margin-bottom: 24px
+                }
+
+            .role-tabs {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
+                margin-bottom: 24px
+            }
+
+            .role-tab {
+                padding: 10px;
+                border-radius: 12px;
+                border: 1.5px solid var(--g200);
+                background: transparent;
+                font-size: .85rem;
+                font-weight: 600;
+                cursor: pointer;
+                font-family: 'Inter',sans-serif;
+                transition: .2s;
+                text-align: center
+            }
+
+                .role-tab:hover {
+                    border-color: var(--black)
+                }
+
+                .role-tab.active {
+                    border-color: var(--black);
+                    background: var(--black);
+                    color: var(--white)
+                }
+
+            .field {
+                margin-bottom: 14px
+            }
+
+                .field label {
+                    display: block;
+                    font-size: .79rem;
+                    font-weight: 600;
+                    margin-bottom: 5px;
+                    color: var(--black)
+                }
+
+                .field input, .field select {
+                    width: 100%;
+                    padding: 11px 14px;
+                    border: 1.5px solid var(--g200);
+                    border-radius: 12px;
+                    font-size: .88rem;
+                    font-family: 'Inter',sans-serif;
+                    color: var(--black);
+                    background: var(--white);
+                    outline: none;
+                    transition: .2s
+                }
+
+                    .field input:focus, .field select:focus {
+                        border-color: var(--black)
+                    }
+
+            .field-row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 10px
+            }
+
+            .upload-box {
+                width: 100%;
+                padding: 14px;
+                border: 1.5px dashed var(--g200);
+                border-radius: 12px;
+                text-align: center;
+                cursor: pointer;
+                font-size: .85rem;
+                color: var(--g600);
+                transition: .2s
+            }
+
+                .upload-box:hover {
+                    border-color: var(--black);
+                    color: var(--black)
+                }
+
+            .otp-row {
+                display: grid;
+                grid-template-columns: 1fr auto;
+                gap: 8px
+            }
+
+            .btn-otp {
+                padding: 11px 16px;
+                border-radius: 12px;
+                border: 1.5px solid var(--black);
+                background: transparent;
+                font-size: .82rem;
+                font-weight: 600;
+                cursor: pointer;
+                font-family: 'Inter',sans-serif;
+                white-space: nowrap;
+                transition: .2s
+            }
+
+                .btn-otp:hover {
+                    background: var(--black);
+                    color: var(--white)
+                }
+
+            .verified-tag {
+                font-size: .78rem;
+                color: #1a7d2e;
+                font-weight: 600;
+                margin-top: 4px;
+                display: none
+            }
+
+            .btn-submit {
+                width: 100%;
+                padding: 14px;
+                border-radius: 12px;
+                background: var(--black);
+                color: var(--white);
+                font-size: .95rem;
+                font-weight: 600;
+                border: none;
+                cursor: pointer;
+                font-family: 'Inter',sans-serif;
+                transition: .2s;
+                margin-top: 4px
+            }
+
+                .btn-submit:hover {
+                    background: #333
+                }
+
+                .btn-submit:disabled {
+                    background: var(--g200);
+                    color: var(--g400);
+                    cursor: not-allowed
+                }
+
+            .bottom-txt {
+                text-align: center;
+                font-size: .85rem;
+                color: var(--g600);
+                margin-top: 18px
+            }
+
+                .bottom-txt a {
+                    color: var(--black);
+                    font-weight: 600;
+                    text-decoration: none
+                }
+
+                    .bottom-txt a:hover {
+                        text-decoration: underline
+                    }
+
+            .section-title {
+                font-size: .72rem;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: .5px;
+                color: var(--g400);
+                margin: 16px 0 12px;
+                display: flex;
+                align-items: center;
+                gap: 8px
+            }
+
+                .section-title::after {
+                    content: '';
+                    flex: 1;
+                    height: 1px;
+                    background: var(--g200)
+                }
+    </style>
+</head>
+<body>
+    <nav>
+        <a class="nav-logo" asp-controller="Account" asp-action="Home">SmartRide</a>
+        <a class="nav-link-item" asp-controller="Account" asp-action="Login">Log in</a>
+    </nav>
+    <div class="page">
+        <div class="card">
+            <h1>Create your account</h1>
+            <p>Join SmartRide as a Passenger or Driver</p>
+            <div class="role-tabs">
+                <button class="role-tab active" id="tab-pass" onclick="setRole('passenger')"><i class="bi bi-person-fill"></i> Passenger</button>
+                <button class="role-tab" id="tab-drv" onclick="setRole('driver')"><i class="bi bi-car-front-fill"></i> Driver</button>
+            </div>
+
+            <div id="passengerForm">
+                <form asp-action="Register" asp-controller="Account" method="post">
+                    <div asp-validation-summary="All" class="text-danger" style="font-size: 0.85rem; margin-bottom: 10px;"></div>
+
+                    <div class="field"><label>Full name</label><input name="Name" placeholder="Your full name" required /></div>
+                    <div class="field-row">
+                        <div class="field"><label>Email</label><input name="Email" type="email" placeholder="email@example.com" required /></div>
+                        <div class="field"><label>Password</label><input name="Password" type="password" placeholder="••••••••" required /></div>
+                    </div>
+                    <div class="field">
+                        <label>Phone number</label>
+                        <div class="otp-row">
+                            <input type="tel" id="pPhone" name="Phone" placeholder="10-digit number" required />
+                            <button type="button" class="btn-otp" onclick="sendOtp('p')">Send OTP</button>
+                        </div>
+                    </div>
+                    <div class="field" id="pOtpField" style="display:none">
+                        <label>Enter OTP</label>
+                        <div class="otp-row">
+                            <input type="text" id="pOtp" placeholder="Enter OTP (use 1234)" />
+                            <button type="button" class="btn-otp" onclick="verifyOtp('p')">Verify</button>
+                        </div>
+                        <div class="verified-tag" id="pVerified">✓ Number verified!</div>
+                    </div>
+                    <button type="submit" id="pSubmit" class="btn-submit" disabled>Create Passenger Account</button>
+                </form>
+            </div>
+
+            <div id="driverForm" style="display:none">
+                <form asp-action="RegisterDriver" asp-controller="Account" method="post" enctype="multipart/form-data">
+                    <div asp-validation-summary="All" class="text-danger" style="font-size: 0.85rem; margin-bottom: 10px;"></div>
+
+                    <div class="field"><label>Full name</label><input name="Name" placeholder="Your full name" required /></div>
+                    <div class="field-row">
+                        <div class="field"><label>Email</label><input name="Email" type="email" placeholder="email@example.com" required /></div>
+                        <div class="field"><label>Password</label><input name="Password" type="password" placeholder="••••••••" required /></div>
+                    </div>
+                    <div class="field">
+                        <label>Phone number</label>
+                        <div class="otp-row">
+                            <input type="tel" id="dPhone" name="Phone" placeholder="10-digit number" required />
+                            <button type="button" class="btn-otp" onclick="sendOtp('d')">Send OTP</button>
+                        </div>
+                    </div>
+                    <div class="field" id="dOtpField" style="display:none">
+                        <label>Enter OTP</label>
+                        <div class="otp-row">
+                            <input type="text" id="dOtp" placeholder="Enter OTP (use 1234)" />
+                            <button type="button" class="btn-otp" onclick="verifyOtp('d')">Verify</button>
+                        </div>
+                        <div class="verified-tag" id="dVerified">✓ Number verified!</div>
+                    </div>
+                    <div class="section-title">Vehicle Details</div>
+                    <div class="field-row">
+                        <div class="field"><label>License number</label><input name="LicenseNo" placeholder="DL-XXXXXXXXXX" required /></div>
+                        <div class="field"><label>Experience (yrs)</label><input name="Experience" type="number" min="0" placeholder="e.g. 3" required /></div>
+                    </div>
+                    <div class="field"><label>Car model</label><input name="CarModel" placeholder="e.g. Toyota Innova" required /></div>
+                    <div class="field">
+                        <label>License document</label>
+                        <label class="upload-box" for="licFile"><i class="bi bi-cloud-upload me-2"></i><span id="licName">Click to upload image or PDF</span></label>
+                        <input name="LicenseImage" type="file" id="licFile" accept="image/*,.pdf" required style="display:none" onchange="document.getElementById('licName').textContent=this.files[0].name" />
+                    </div>
+                    <button type="submit" id="dSubmit" class="btn-submit" disabled>Register as Driver</button>
+                </form>
+            </div>
+
+            <div class="bottom-txt">Already have an account? <a asp-controller="Account" asp-action="Login">Log in</a></div>
+        </div>
+    </div>
+
+    <script>
+            function setRole(r){
+              var isP=r==='passenger';
+              document.getElementById('passengerForm').style.display=isP?'block':'none';
+              document.getElementById('driverForm').style.display=isP?'none':'block';
+              document.getElementById('tab-pass').classList.toggle('active',isP);
+              document.getElementById('tab-drv').classList.toggle('active',!isP);
+            }
+            function sendOtp(prefix){
+              var phone=document.getElementById(prefix+'Phone').value;
+              if(phone.length<10){alert('Enter a valid 10-digit number');return;}
+              document.getElementById(prefix+'OtpField').style.display='block';
+              alert('OTP sent! Use 1234 to verify.');
+            }
+            function verifyOtp(prefix){
+              var otp=document.getElementById(prefix+'Otp').value;
+              if(otp==='1234'){
+                document.getElementById(prefix+'Verified').style.display='block';
+                var btn=document.getElementById(prefix==='p'?'pSubmit':'dSubmit');
+                btn.disabled=false;
+              } else alert('Invalid OTP. Use 1234.');
+            }
+    </script>
+</body>
+</html>

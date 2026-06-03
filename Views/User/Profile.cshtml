@@ -1,0 +1,115 @@
+﻿@model SmartRide.Models.UserModel
+@{
+    Layout = "_Layout"; 
+}
+
+<style>
+   
+    .sidebar-container { 
+        margin-top: 0 !important; 
+        border-radius: 0 !important; 
+        height: 100vh !important;
+        border-right: 1px solid #eee !important;
+        box-shadow: none !important;
+        background-color: #ffffff !important;
+    }
+
+
+    .profile-card { 
+        max-width: 480px; 
+        width: 100%;
+        background: white; 
+        padding: 35px; 
+        border-radius: 20px; 
+        box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+        margin: auto; 
+    }
+
+    .avatar-wrapper { width: 100px; height: 100px; margin: 0 auto 20px; position: relative; }
+    .user-avatar { width: 100%; height: 100%; background: #ffc107; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 40px; color: white; overflow: hidden; border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    .upload-btn { position: absolute; bottom: 2px; right: 2px; background: #333; color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid #fff; }
+    
+    .form-label { font-size: 11px; font-weight: 700; color: #aaa; text-transform: uppercase; margin-bottom: 2px; }
+    .form-control { border: none; border-bottom: 1px solid #eee; border-radius: 0; padding: 8px 0; font-size: 15px; margin-bottom: 15px; background: transparent !important; }
+    .form-control:focus { box-shadow: none; border-bottom: 1px solid #ffc107; background: transparent; }
+    
+    .btn-update { background: #ffc107; color: #000; border-radius: 30px; padding: 12px; font-weight: bold; width: 100%; border: none; margin-top: 10px; transition: 0.3s; }
+    .btn-update:hover { background: #e5ad06; transform: translateY(-1px); }
+</style>
+
+<div class="d-flex align-items-center justify-content-center" style="min-height: 80vh; width: 100%;">
+    <div class="profile-card text-center">
+        @if(TempData["Success"] != null){
+            <div class="alert alert-success py-2 small">@TempData["Success"]</div>
+        }
+
+        <form asp-action="UpdateProfile" method="post" enctype="multipart/form-data" class="text-start">
+            <div class="avatar-wrapper mx-auto">
+                <div class="user-avatar">
+                    @if (Model != null && !string.IsNullOrEmpty(Model.ProfilePicture)) {
+                        <img src="~/images/profiles/@Model.ProfilePicture" style="width:100%; height:100%; object-fit:cover;" />
+                    } else {
+                        <i class="bi bi-person-fill text-white"></i>
+                    }
+                </div>
+                <label for="ProfileImage" class="upload-btn">
+                    <span style="font-size: 12px;"><i class="bi bi-camera-fill"></i></span>
+                    <input type="file" name="ProfileImage" id="ProfileImage" hidden>
+                </label>
+            </div>
+            
+            <h5 class="fw-bold text-center mb-4">Passenger Account</h5>
+
+            <input type="hidden" asp-for="User_ID" />
+
+            <label class="form-label">Full Name</label>
+            <input asp-for="Name" class="form-control" placeholder="Your name">
+
+            <label class="form-label">Email Address</label>
+            <input asp-for="Email" class="form-control" readonly style="color: #ccc;">
+
+            <label class="form-label">Phone Number</label>
+            <input asp-for="Phone" class="form-control">
+
+            <label class="form-label">Address</label>
+            <input asp-for="Address" class="form-control" placeholder="Your address">
+
+            <div class="row">
+                <div class="col-6">
+                    <label class="form-label">City</label>
+                    <input asp-for="City" class="form-control" placeholder="City">
+                </div>
+                <div class="col-6">
+                    <label class="form-label">State</label>
+                    <input asp-for="State" class="form-control" placeholder="State">
+                </div>
+            </div>
+
+            <label class="form-label">Postal Code</label>
+            <input asp-for="PostalCode" class="form-control" placeholder="Postal Code">
+
+            <label class="form-label">Date of Birth</label>
+            <input asp-for="DateOfBirth" type="date" class="form-control">
+
+            <label class="form-label">Gender</label>
+            <select asp-for="Gender" class="form-control">
+                <option value="">Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+
+            <label class="form-label">Emergency Contact Name</label>
+            <input asp-for="EmergencyContact" class="form-control" placeholder="Emergency contact name">
+
+            <label class="form-label">Emergency Contact Phone</label>
+            <input asp-for="EmergencyPhone" class="form-control" placeholder="Emergency contact phone">
+
+            <label class="form-label">New Password (Leave blank to keep current)</label>
+            <input type="password" name="NewPassword" class="form-control" placeholder="••••••••">
+
+            <button type="submit" class="btn-update">Update Profile</button>
+        </form>
+    </div>
+</div>

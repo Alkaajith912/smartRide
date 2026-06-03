@@ -1,0 +1,35 @@
+﻿@model SmartRide.Models.CabType
+@{
+    Layout = "_Layout";
+}
+
+<div class="container mt-5">
+    <div class="card shadow border-0 p-4 mx-auto" style="max-width: 500px; border-radius: 20px;">
+        <h4 class="fw-bold mb-4">Edit Cab Type</h4>
+        <form asp-action="EditCabType" method="post">
+            <input type="hidden" asp-for="Id" />
+            <div class="mb-3">
+                <label class="form-label fw-bold small">Cab Name</label>
+                <input asp-for="Name" class="form-control rounded-pill" required />
+            </div>
+            <div class="row mb-3">
+                <div class="col">
+                    <label class="form-label fw-bold small">Base Fare (₹)</label>
+                    <input asp-for="BaseFare" type="number" class="form-control rounded-pill" required />
+                </div>
+                <div class="col">
+                    <label class="form-label fw-bold small">Per KM (₹)</label>
+                    <input asp-for="PerKmFare" type="number" class="form-control rounded-pill" required />
+                </div>
+            </div>
+            <div class="mb-4">
+                <label class="form-label fw-bold small">Capacity</label>
+                <input asp-for="Capacity" type="number" class="form-control rounded-pill" required />
+            </div>
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-warning w-100 fw-bold rounded-pill">Update Cab</button>
+                <a asp-action="CabTypes" class="btn btn-light w-100 rounded-pill">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>

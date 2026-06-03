@@ -1,0 +1,804 @@
+@model IEnumerable<SmartRide.Models.TripModel>
+@{
+    Layout = null;
+    var activeRides = ViewBag.ActiveRides as IEnumerable<SmartRide.Models.TripModel> ?? new List<SmartRide.Models.TripModel>();
+    var pendingReqs = Model?.Where(t => (DateTime.Now - t.BookingDate).TotalMinutes <= 2).ToList() ?? new List<SmartRide.Models.TripModel>();
+    var startedRide = activeRides.FirstOrDefault(r => r.Status == "Started");
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SmartRide - Driver</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--black:#000;--white:#fff;--g50:#f8f8f8;--g100:#eee;--g200:#e0e0e0;--g400:#9e9e9e;--g600:#616161;--g800:#212121}
+body{font-family:'Inter',sans-serif;background:var(--g50);color:var(--black);display:flex;height:100vh;overflow:hidden}
+.sidebar{width:220px;background:var(--white);border-right:1px solid var(--g100);display:flex;flex-direction:column;flex-shrink:0;height:100vh}
+.sb-logo{padding:22px 20px 18px;border-bottom:1px solid var(--g100);font-size:1.15rem;font-weight:700;letter-spacing:-.5px}
+.sb-nav{flex:1;padding:12px 12px}
+.sb-link{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;font-size:.88rem;font-weight:500;color:var(--g600);text-decoration:none;cursor:pointer;transition:.2s;margin-bottom:2px;border:none;background:none;width:100%;text-align:left}
+.sb-link i{font-size:1rem;width:18px}
+.sb-link:hover,.sb-link.active{background:var(--g50);color:var(--black)}
+.sb-link.active{font-weight:600}
+.sb-footer{padding:16px 12px;border-top:1px solid var(--g100)}
+.sb-user{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.sb-av{width:36px;height:36px;border-radius:50%;background:var(--g100);display:flex;align-items:center;justify-content:center;font-size:.95rem;flex-shrink:0}
+.sb-uname{font-size:.85rem;font-weight:600}
+.sb-role{font-size:.75rem;color:var(--g400)}
+.btn-logout{width:100%;padding:9px;border-radius:10px;border:1px solid var(--g200);background:transparent;font-size:.82rem;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s}
+.btn-logout:hover{background:var(--black);color:var(--white);border-color:var(--black)}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.topbar{padding:14px 28px;background:var(--white);border-bottom:1px solid var(--g100);display:flex;align-items:center;justify-content:space-between}
+.topbar h2{font-size:1.15rem;font-weight:700}
+.online-badge{display:flex;align-items:center;gap:8px;background:#eefbef;color:#1a7d2e;padding:7px 14px;border-radius:50px;font-size:.8rem;font-weight:600}
+.pulse{width:8px;height:8px;border-radius:50%;background:#1a7d2e;animation:pu 1.5s infinite}
+@@keyframes pu{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(1.4)}}
+.content{flex:1;overflow-y:auto;padding:24px 28px;display:flex;flex-direction:column;gap:20px}
+.tab-bar{display:flex;gap:0;border-bottom:2px solid var(--g100)}
+.tab-btn{padding:12px 20px;font-size:.88rem;font-weight:600;background:none;border:none;cursor:pointer;color:var(--g400);border-bottom:2px solid transparent;margin-bottom:-2px;font-family:'Inter',sans-serif;transition:.2s}
+.tab-btn.active{color:var(--black);border-bottom-color:var(--black)}
+.tab-pane{display:none}.tab-pane.active{display:block}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.stat-card{background:var(--white);border-radius:14px;padding:20px;border:1px solid var(--g100)}
+.stat-icon{font-size:1.4rem;margin-bottom:10px}
+.stat-lbl{font-size:.78rem;color:var(--g600);font-weight:500;margin-bottom:4px}
+.stat-val{font-size:1.5rem;font-weight:700}
+.map-card{background:var(--white);border-radius:14px;border:1px solid var(--g100);overflow:hidden}
+.map-card-hd{padding:16px 18px;border-bottom:1px solid var(--g100);font-weight:600;font-size:.9rem;display:flex;align-items:center;gap:8px}
+#map{height:280px;width:100%}
+.leaflet-routing-container{display:none!important}
+/* ── Approach overlay ── */
+.approach-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:9000;display:none;align-items:center;justify-content:center}
+.approach-overlay.show{display:flex}
+.approach-modal{background:#fff;border-radius:20px;width:900px;max-width:96vw;height:560px;max-height:90vh;display:grid;grid-template-columns:320px 1fr;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.25)}
+.approach-left{padding:20px 18px;border-right:1px solid #eee;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.approach-left h3{font-size:1rem;font-weight:700}
+.approach-left .subtitle{font-size:.78rem;color:#666}
+.approach-eta{display:inline-flex;align-items:center;gap:6px;background:#eefbef;color:#1a7d2e;border-radius:50px;padding:5px 10px;font-size:.76rem;font-weight:600}
+.otp-section{background:#f8f8f8;border-radius:14px;padding:14px}
+.otp-label{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#666;margin-bottom:10px}
+.otp-inputs{display:flex;gap:8px}
+.otp-inputs input{width:48px;height:52px;font-size:1.3rem;font-weight:700;text-align:center;border:2px solid #e0e0e0;border-radius:12px;outline:none;font-family:'Inter',sans-serif;transition:border-color .2s}
+.otp-inputs input:focus{border-color:#000}
+.btn-verify{width:100%;padding:11px;border-radius:11px;background:#000;color:#fff;border:none;font-size:.85rem;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s;margin-top:6px}
+.btn-verify:hover{background:#333}
+/* ── CHAT ── */
+.chat-section{background:#f8f8f8;border-radius:14px;padding:12px;flex:1;display:flex;flex-direction:column;min-height:0}
+.chat-label{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#666;margin-bottom:8px}
+.quick-msgs{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}
+.qmsg-btn{padding:8px 11px;border-radius:9px;background:#fff;border:1.5px solid #e0e0e0;font-size:.76rem;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;text-align:left;transition:.2s;color:#000}
+.qmsg-btn:hover{border-color:#000;background:#f0f0f0}
+.chat-messages{flex:1;overflow-y:auto;max-height:140px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px;min-height:60px}
+.chat-bubble{padding:7px 11px;border-radius:12px;font-size:.78rem;max-width:90%;line-height:1.4;word-break:break-word}
+.chat-bubble.sent{background:#000;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.chat-bubble.recv{background:#fff;color:#000;align-self:flex-start;border:1.5px solid #e0e0e0;border-bottom-left-radius:4px}
+.chat-bubble .bubble-time{font-size:.65rem;opacity:.6;margin-top:2px}
+.chat-input-row{display:flex;gap:6px}
+.chat-input{flex:1;padding:8px 11px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:.78rem;font-family:'Inter',sans-serif;outline:none;resize:none}
+.chat-input:focus{border-color:#000}
+.btn-send-chat{padding:8px 12px;border-radius:10px;background:#000;color:#fff;border:none;font-size:.85rem;cursor:pointer;transition:.2s;flex-shrink:0}
+.btn-send-chat:hover{background:#333}
+/* Map side */
+.approach-right{position:relative}
+#approachMap{width:100%;height:100%}
+.anim-status{position:absolute;bottom:12px;left:12px;background:rgba(0,0,0,.7);color:#fff;border-radius:50px;padding:6px 14px;font-size:.78rem;font-weight:600;backdrop-filter:blur(6px)}
+.approach-close{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.9);border:none;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;z-index:10}
+/* Tables */
+.tbl-card{background:var(--white);border-radius:14px;border:1px solid var(--g100);overflow:hidden}
+.tbl-hd{padding:16px 20px;border-bottom:1px solid var(--g100);font-weight:600;font-size:.9rem}
+table{width:100%;border-collapse:collapse}
+th{padding:10px 16px;font-size:.75rem;font-weight:600;color:var(--g600);text-align:left;background:var(--g50);border-bottom:1px solid var(--g100)}
+td{padding:13px 16px;font-size:.85rem;border-bottom:1px solid var(--g100);vertical-align:middle}
+tr:last-child td{border:none}
+.btn-accept{padding:7px 18px;border-radius:50px;background:var(--black);color:var(--white);border:none;font-size:.78rem;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s}
+.btn-accept:hover{background:var(--g800)}
+.btn-complete{padding:7px 18px;border-radius:50px;background:#eefbef;color:#1a7d2e;border:1px solid #c6f0ce;font-size:.78rem;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s}
+.btn-complete:hover{background:#d1f5dc}
+.btn-reject{padding:7px 14px;border-radius:50px;background:transparent;color:#dc2626;border:1px solid #fecaca;font-size:.78rem;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s}
+.btn-reject:hover{background:#fef2f2}
+.badge-sh{background:#e0f2fe;color:#0369a1;border-radius:50px;padding:3px 10px;font-size:.73rem;font-weight:600}
+.badge-pr{background:var(--g50);color:var(--g800);border-radius:50px;padding:3px 10px;font-size:.73rem;font-weight:600;border:1px solid var(--g200)}
+.timer-chip{background:#fff7ed;color:#c2410c;border-radius:50px;padding:3px 10px;font-size:.73rem;font-weight:600;border:1px solid #fed7aa}
+.empty-state{text-align:center;padding:40px;color:var(--g400);font-size:.88rem}
+.empty-state i{font-size:2rem;display:block;margin-bottom:10px;opacity:.4}
+/* Custom car icon SVG */
+.car-icon-wrap{width:36px;height:36px;display:flex;align-items:center;justify-content:center}
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="sb-logo">SmartRide</div>
+  <nav class="sb-nav">
+    <button class="sb-link active" onclick="showTab('dashboard',this)"><i class="bi bi-grid"></i> Dashboard</button>
+    <button class="sb-link" onclick="showTab('requests',this)"><i class="bi bi-clock-history"></i> Requests <span id="reqBadge" style="margin-left:auto;background:var(--black);color:#fff;border-radius:50px;padding:1px 8px;font-size:.7rem;font-weight:700">@pendingReqs.Count</span></button>
+    <button class="sb-link" onclick="showTab('active',this)"><i class="bi bi-car-front"></i> Active Rides <span style="margin-left:auto;background:#1a7d2e;color:#fff;border-radius:50px;padding:1px 8px;font-size:.7rem;font-weight:700">@activeRides.Count()</span></button>
+    <a class="sb-link" asp-controller="Driver" asp-action="RideHistory"><i class="bi bi-list-ul"></i> History</a>
+    <a class="sb-link" asp-controller="Driver" asp-action="EditProfile"><i class="bi bi-person"></i> Profile</a>
+  </nav>
+  <div class="sb-footer">
+    <div class="sb-user">
+      <div class="sb-av"><i class="bi bi-person-fill"></i></div>
+      <div><div class="sb-uname">@ViewBag.DriverName</div><div class="sb-role">Driver</div></div>
+    </div>
+    <a asp-controller="Account" asp-action="Logout"><button class="btn-logout">Log out</button></a>
+  </div>
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <h2 id="tabTitle">Dashboard</h2>
+    <div class="online-badge"><span class="pulse"></span>Online &amp; Listening</div>
+  </div>
+  <div class="content">
+
+    <!-- DASHBOARD TAB -->
+    <div class="tab-pane active" id="tab-dashboard">
+      <div class="stat-row">
+        <div class="stat-card"><div class="stat-icon"><i class="bi bi-car-front-fill"></i></div><div class="stat-lbl">Total Rides</div><div class="stat-val">@ViewBag.TotalRidesCount</div></div>
+        <div class="stat-card"><div class="stat-icon"><i class="bi bi-cash"></i></div><div class="stat-lbl">Today's Earnings</div><div class="stat-val">₹@ViewBag.TodayEarnings</div></div>
+        <div class="stat-card"><div class="stat-icon"><i class="bi bi-star-fill"></i></div><div class="stat-lbl">Rating</div><div class="stat-val">4.9</div></div>
+      </div>
+      <div class="map-card">
+        <div class="map-card-hd"><i class="bi bi-map"></i> Live Route View</div>
+        <div id="map"></div>
+      </div>
+      <div class="tbl-card">
+        <div class="tbl-hd">Earnings (Last 7 days)</div>
+        <div style="padding:16px"><canvas id="earningsChart" height="60"></canvas></div>
+      </div>
+    </div>
+
+    <!-- REQUESTS TAB -->
+    <div class="tab-pane" id="tab-requests">
+      <div class="tbl-card">
+        <div class="tbl-hd">Pending Requests</div>
+        @if(pendingReqs.Any()){
+          <table>
+            <thead><tr><th>From</th><th>To</th><th>Distance</th><th>Fare</th><th>Mode</th><th>Expires</th><th></th></tr></thead>
+            <tbody>
+              @foreach(var r in pendingReqs){
+                var secs = 120 - (int)(DateTime.Now - r.BookingDate).TotalSeconds;
+                <tr id="pr-@r.Trip_ID">
+                  <td style="font-weight:600">@r.PickupLocation</td>
+                  <td>@r.Destination</td>
+                  <td>@r.Distance km</td>
+                  <td style="font-weight:700">₹@r.TotalFare</td>
+                  <td><span class="@(r.RideMode=="Shared"?"badge-sh":"badge-pr")">@r.RideMode</span></td>
+                  <td><span class="timer-chip" id="tc-@r.Trip_ID">@secs s</span></td>
+                  <td><button class="btn-accept" onclick="acceptRide(@r.Trip_ID)">Accept</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } else {
+          <div class="empty-state"><i class="bi bi-inbox"></i>No pending requests right now</div>
+        }
+      </div>
+    </div>
+
+    <!-- ACTIVE RIDES TAB -->
+    <div class="tab-pane" id="tab-active">
+      <div class="tbl-card">
+        <div class="tbl-hd">Active Rides</div>
+        @if(activeRides.Any()){
+          <table>
+            <thead><tr><th>From</th><th>To</th><th>Distance</th><th>Fare</th><th>Mode</th><th></th></tr></thead>
+            <tbody>
+              @foreach(var r in activeRides){
+                <tr class="active-row" data-trip="@r.Trip_ID" data-passenger="@r.User_ID" data-pickup="@r.PickupLocation" data-dest="@r.Destination" data-pickup-lat="@r.PickupLat" data-pickup-lng="@r.PickupLng" data-drop-lat="@r.DropLat" data-drop-lng="@r.DropLng">
+                  <td style="font-weight:600">@r.PickupLocation</td>
+                  <td>@r.Destination</td>
+                  <td>@r.Distance km</td>
+                  <td style="font-weight:700">₹@r.TotalFare</td>
+                  <td><span class="@(r.RideMode=="Shared"?"badge-sh":"badge-pr")">@r.RideMode</span></td>
+                  <td style="display:flex;gap:8px">
+                    <button class="btn-complete" onclick="completeRide(@r.Trip_ID)">Complete</button>
+                    @if(r.Status != "Started"){
+                      <button class="btn-reject" onclick="rejectRide(@r.Trip_ID)">Cancel</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } else {
+          <div class="empty-state"><i class="bi bi-car-front"></i>No active rides</div>
+        }
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Approach Overlay: driver navigating to passenger -->
+<div class="approach-overlay" id="approachOverlay">
+  <div class="approach-modal">
+    <div class="approach-left">
+      <h3>Driving to Passenger</h3>
+      <div class="subtitle">Arriving shortly &nbsp;<span class="approach-eta"><i class="bi bi-clock"></i>&nbsp;~<span id="approachEta">--</span></span></div>
+      <div class="otp-section" id="otpSection" style="display:none">
+        <div class="otp-label">Enter Passenger OTP</div>
+        <div class="otp-inputs">
+          <input id="otpIn1" type="text" maxlength="1"/>
+          <input id="otpIn2" type="text" maxlength="1"/>
+          <input id="otpIn3" type="text" maxlength="1"/>
+          <input id="otpIn4" type="text" maxlength="1"/>
+        </div>
+        <button class="btn-verify" id="btnVerifyOtp">Verify &amp; Start Trip</button>
+      </div>
+      <!-- Real-time chat panel -->
+      <div class="chat-section">
+        <div class="chat-label">Message Passenger</div>
+        <div class="quick-msgs">
+          <button class="qmsg-btn" onclick="sendQuickMessage('Don\'t cancel, reaching soon! 🚗')">🚗 Don't cancel, reaching soon!</button>
+          <button class="qmsg-btn" onclick="sendQuickMessage('I have arrived at pickup. Please come down.')">📍 I have arrived</button>
+          <button class="qmsg-btn" onclick="sendQuickMessage('Running a bit late, will be there in 2 mins.')">⏱️ Running late</button>
+          <button class="qmsg-btn" onclick="sendQuickMessage('Traffic ahead, taking alternate route.')">🚦 Traffic ahead</button>
+          <button class="qmsg-btn" onclick="sendQuickMessage('Please share your exact location.')">📌 Share exact location</button>
+        </div>
+        <div class="chat-messages" id="driverChatMessages"></div>
+        <div class="chat-input-row">
+          <textarea class="chat-input" id="driverChatInput" placeholder="Type message..." rows="2" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendDriverChatMsg();}"></textarea>
+          <button class="btn-send-chat" onclick="sendDriverChatMsg()"><i class="bi bi-send-fill"></i></button>
+        </div>
+      </div>
+    </div>
+    <div class="approach-right">
+      <button class="approach-close" onclick="closeApproachOverlay()">×</button>
+      <div id="approachMap"></div>
+      <div class="anim-status" id="animStatus">Navigating to pickup...</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+<script>
+// ── Driver state ─────────────────────────────────────────────────────────────
+var approachMap=null, approachRouteCtrl=null, approachCarMarker=null;
+var approachAnimId=null, approachCoordsArr=[];
+var currentTripId=null, currentPassengerId=null;
+var conn=null;
+
+// ── SVG car icon (Google Maps style) ─────────────────────────────────────────
+function makeCarIcon(color){
+  color=color||'#276EF1';
+  var svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 52" width="40" height="52">
+    <defs><filter id="shd" x="-30%" y="-20%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.4)"/></filter></defs>
+    <path d="M20 0C12.27 0 6 6.27 6 14c0 10.5 14 38 14 38s14-27.5 14-38C34 6.27 27.73 0 20 0z" fill="${color}" filter="url(#shd)"/>
+    <circle cx="20" cy="14" r="11" fill="white" opacity="0.95"/>
+    <rect x="13" y="11" width="14" height="8" rx="2" fill="${color}"/>
+    <rect x="15" y="8" width="10" height="6" rx="2" fill="${color}" opacity="0.8"/>
+    <circle cx="16" cy="19" r="2.2" fill="#333"/>
+    <circle cx="24" cy="19" r="2.2" fill="#333"/>
+    <circle cx="16" cy="19" r="1" fill="#aaa"/>
+    <circle cx="24" cy="19" r="1" fill="#aaa"/>
+  </svg>`;
+  return L.divIcon({html:svg,iconSize:[40,52],iconAnchor:[20,52],popupAnchor:[0,-52],className:''});
+}
+
+function makePassengerIcon(){
+  var svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 52" width="40" height="52">
+    <defs><filter id="sh2d" x="-30%" y="-20%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.4)"/></filter></defs>
+    <path d="M20 0C12.27 0 6 6.27 6 14c0 10.5 14 38 14 38s14-27.5 14-38C34 6.27 27.73 0 20 0z" fill="#22c55e" filter="url(#sh2d)"/>
+    <circle cx="20" cy="13" r="6" fill="white"/>
+    <circle cx="20" cy="11" r="3" fill="#22c55e"/>
+    <path d="M13 23c0-3.87 3.13-7 7-7s7 3.13 7 7" fill="#22c55e" opacity="0.6"/>
+  </svg>`;
+  return L.divIcon({html:svg,iconSize:[40,52],iconAnchor:[20,52],popupAnchor:[0,-52],className:''});
+}
+
+function makeDestIcon(){
+  var svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 52" width="40" height="52">
+    <defs><filter id="sh3d" x="-30%" y="-20%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.4)"/></filter></defs>
+    <path d="M20 0C12.27 0 6 6.27 6 14c0 10.5 14 38 14 38s14-27.5 14-38C34 6.27 27.73 0 20 0z" fill="#ef4444" filter="url(#sh3d)"/>
+    <circle cx="20" cy="14" r="9" fill="white"/>
+    <rect x="15" y="9" width="10" height="10" rx="2" fill="#ef4444"/>
+    <rect x="19" y="7" width="2" height="4" fill="#ef4444"/>
+  </svg>`;
+  return L.divIcon({html:svg,iconSize:[40,52],iconAnchor:[20,52],popupAnchor:[0,-52],className:''});
+}</script>
+<script>
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+function showTab(name,el){
+  document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.sb-link').forEach(l=>l.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  var titles={dashboard:'Dashboard',requests:'Pending Requests',active:'Active Rides'};
+  document.getElementById('tabTitle').textContent=titles[name]||name;
+  if(el) el.classList.add('active');
+}
+
+// ── Main dashboard map ────────────────────────────────────────────────────────
+var map=L.map('map',{zoomControl:false}).setView([20.5937,78.9629],5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM',maxZoom:19}).addTo(map);
+L.control.zoom({position:'bottomright'}).addTo(map);
+var routingControl=null;
+
+// ── Geocode via Nominatim ─────────────────────────────────────────────────────
+async function geocodeAddress(addr){
+  if(!addr||addr.trim().length<3) return null;
+  try{
+    var url=`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(addr)}&limit=1&addressdetails=1`;
+    var res=await fetch(url,{headers:{'Accept-Language':'en'}});
+    var data=await res.json();
+    if(!data.length) return null;
+    return {lat:parseFloat(data[0].lat),lng:parseFloat(data[0].lon)};
+  }catch(e){return null;}
+}
+
+// ── OSRM route (accurate road distance + duration) ──────────────────────────
+async function getOsrmRoute(fromLat,fromLng,toLat,toLng){
+  try{
+    var url=`https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson&steps=false`;
+    var res=await fetch(url);
+    var data=await res.json();
+    if(data.code!=='Ok'||!data.routes.length) return null;
+    var route=data.routes[0];
+    var coords=route.geometry.coordinates.map(c=>L.latLng(c[1],c[0]));
+    return {
+      coords:coords,
+      distanceKm:parseFloat((route.distance/1000).toFixed(2)),
+      durationMin:Math.round(route.duration/60)
+    };
+  }catch(e){return null;}
+}
+
+async function drawRouteAddr(p,d){
+  try{
+    var [pll,dll]=await Promise.all([geocodeAddress(p),geocodeAddress(d)]);
+    if(!pll||!dll)return;
+    var route=await getOsrmRoute(pll.lat,pll.lng,dll.lat,dll.lng);
+    if(!route)return;
+    if(routingControl){map.removeControl(routingControl);}
+    var poly=L.polyline(route.coords,{color:'#000',opacity:.7,weight:5}).addTo(map);
+    map.fitBounds(poly.getBounds(),{padding:[20,20]});
+    L.marker([pll.lat,pll.lng],{icon:makePassengerIcon()}).addTo(map).bindPopup('Pickup');
+    L.marker([dll.lat,dll.lng],{icon:makeDestIcon()}).addTo(map).bindPopup('Destination');
+    window.currentRouteCoords=route.coords;
+    window.currentRouteMeta={distanceKm:route.distanceKm,durationMin:route.durationMin};
+    routingControl={remove:()=>map.removeLayer(poly)};
+  }catch(e){console.error(e);}
+}
+
+$(()=>{
+  var first=$('.active-row').first();
+  if(first.length){
+    drawRouteAddr(first.data('pickup'),first.data('dest'));
+    @if(startedRide!=null){
+      <text>setTimeout(()=>simulateRouteMovement(@startedRide.Trip_ID,@startedRide.User_ID),2500);</text>
+    } else {
+      <text>
+      var pendingOtp=sessionStorage.getItem('pendingOtp');
+      if(pendingOtp){
+        showApproachOverlay(first.data('pickup'),first.data('dest'),pendingOtp,
+          parseInt(first.data('trip')),parseInt(first.data('passenger')));
+      }
+      </text>
+    }
+  } else {
+    L.circleMarker([20.5937,78.9629],{radius:10,fillColor:'#000',color:'#fff',weight:3,fillOpacity:1}).addTo(map).bindPopup('Idle').openPopup();
+  }
+});
+</script>
+<script>
+// ── Approach Overlay ──────────────────────────────────────────────────────────
+async function showApproachOverlay(pickupAddr,destAddr,otp,tripId,passengerId){
+  currentTripId=tripId; currentPassengerId=passengerId;
+  document.getElementById('approachOverlay').classList.add('show');
+  if(!approachMap){
+    approachMap=L.map('approachMap',{zoomControl:false}).setView([20.5937,78.9629],13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM',maxZoom:19}).addTo(approachMap);
+  }
+
+  // Join trip chat room
+  if(conn&&conn.state===signalR.HubConnectionState.Connected){
+    conn.invoke('JoinTripChat',tripId).catch(()=>{});
+  }
+
+  // Geocode pickup
+  var pll=await geocodeAddress(pickupAddr);
+  if(!pll){
+    document.getElementById('animStatus').textContent='Could not locate pickup address.';
+    return;
+  }
+
+  // Driver starts ~1.5 km away in a random direction
+  var angle=Math.random()*2*Math.PI;
+  var offsetDeg=0.015;
+  var driverLat=pll.lat+offsetDeg*Math.sin(angle);
+  var driverLng=pll.lng+offsetDeg*Math.cos(angle);
+
+  // Get real road route from driver to pickup
+  var route=await getOsrmRoute(driverLat,driverLng,pll.lat,pll.lng);
+  if(!route){
+    // Fallback to straight line
+    approachCoordsArr=[L.latLng(driverLat,driverLng),L.latLng(pll.lat,pll.lng)];
+  } else {
+    approachCoordsArr=route.coords;
+    var etaEl=document.getElementById('approachEta');
+    if(etaEl) etaEl.textContent=route.durationMin+'m';
+  }
+
+  // Remove existing layers
+  if(approachCarMarker) approachMap.removeLayer(approachCarMarker);
+  approachMap.eachLayer(l=>{if(l instanceof L.Marker||l instanceof L.Polyline) approachMap.removeLayer(l);});
+
+  // Draw route line
+  L.polyline(approachCoordsArr,{color:'#276EF1',opacity:.85,weight:6}).addTo(approachMap);
+  // Passenger marker
+  L.marker([pll.lat,pll.lng],{icon:makePassengerIcon()}).addTo(approachMap).bindPopup('Passenger').openPopup();
+  // Car marker at start
+  approachCarMarker=L.marker(approachCoordsArr[0],{icon:makeCarIcon('#1a1a2e'),zIndexOffset:1000}).addTo(approachMap);
+  approachMap.fitBounds(L.latLngBounds(approachCoordsArr),{padding:[30,30]});
+
+  startApproachAnimation(approachCoordsArr,otp,tripId,passengerId);
+}
+
+// ── Smooth animation using requestAnimationFrame ─────────────────────────────
+function startApproachAnimation(coords,otp,tripId,passengerId){
+  if(!coords||!coords.length) return;
+  var totalMs=14000; // 14 s approach
+  var startTime=null;
+  var signalrInterval=null;
+
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function getInterpolatedPos(progress){
+    var totalPoints=coords.length-1;
+    var floatIdx=progress*totalPoints;
+    var idx=Math.min(Math.floor(floatIdx),totalPoints-1);
+    var frac=floatIdx-idx;
+    var c1=coords[idx], c2=coords[Math.min(idx+1,totalPoints)];
+    return L.latLng(lerp(c1.lat,c2.lat,frac),lerp(c1.lng,c2.lng,frac));
+  }
+
+  // Calculate bearing between two points
+  function getBearing(a,b){
+    var dLng=(b.lng-a.lng)*Math.PI/180;
+    var lat1=a.lat*Math.PI/180, lat2=b.lat*Math.PI/180;
+    var y=Math.sin(dLng)*Math.cos(lat2);
+    var x=Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLng);
+    return (Math.atan2(y,x)*180/Math.PI+360)%360;
+  }
+
+  var countdownSec=Math.round(totalMs/1000);
+  var cdEl=document.getElementById('approachEta');
+  var cdInterval=setInterval(()=>{
+    countdownSec--;
+    if(cdEl&&!cdEl.textContent.includes('m')) cdEl.textContent=Math.max(0,countdownSec)+'s';
+    if(countdownSec<=0) clearInterval(cdInterval);
+  },1000);
+
+  // Send location via SignalR every 2 s
+  signalrInterval=setInterval(()=>{
+    if(approachCarMarker&&conn&&conn.state===signalR.HubConnectionState.Connected){
+      var pos=approachCarMarker.getLatLng();
+      conn.invoke('SendLocationUpdate',passengerId,{latitude:pos.lat,longitude:pos.lng}).catch(()=>{});
+    }
+  },2000);
+
+  if(approachAnimId) cancelAnimationFrame(approachAnimId);
+  function frame(ts){
+    if(!startTime) startTime=ts;
+    var progress=Math.min((ts-startTime)/totalMs,1);
+    var pos=getInterpolatedPos(progress);
+    if(approachCarMarker){
+      approachCarMarker.setLatLng(pos);
+      // Rotate car to face direction of travel
+      if(progress<0.99){
+        var nextPos=getInterpolatedPos(Math.min(progress+0.01,1));
+        var bearing=getBearing(pos,nextPos);
+        var el=approachCarMarker.getElement();
+        if(el) el.style.transform=(el.style.transform||'').replace(/rotate\([^)]+\)/,'')+' rotate('+bearing+'deg)';
+      }
+    }
+    if(progress<1){
+      approachAnimId=requestAnimationFrame(frame);
+    } else {
+      clearInterval(cdInterval);
+      clearInterval(signalrInterval);
+      document.getElementById('animStatus').textContent='Arrived at pickup!';
+      if(cdEl) cdEl.textContent='Arrived';
+      document.getElementById('otpSection').style.display='block';
+      setupOtpVerification(otp,tripId,passengerId);
+    }
+  }
+  approachAnimId=requestAnimationFrame(frame);
+}
+
+function setupOtpVerification(expectedOtp,tripId,passengerId){
+  var ids=['otpIn1','otpIn2','otpIn3','otpIn4'];
+  ids.forEach((id,i)=>{
+    var el=document.getElementById(id); el.value='';
+    el.oninput=()=>{ if(el.value.length===1&&i<3) document.getElementById(ids[i+1]).focus(); };
+    el.onkeydown=(e)=>{ if(e.key==='Backspace'&&el.value.length===0&&i>0) document.getElementById(ids[i-1]).focus(); };
+  });
+  document.getElementById('btnVerifyOtp').onclick=()=>{
+    var entered=ids.map(id=>document.getElementById(id).value).join('');
+    if(entered.length<4){ids.forEach(id=>{document.getElementById(id).style.borderColor='#dc2626';});return;}
+    startRide(tripId,passengerId,entered);
+  };
+  document.getElementById('otpIn1').focus();
+}
+
+function closeApproachOverlay(){
+  document.getElementById('approachOverlay').classList.remove('show');
+  if(approachAnimId) cancelAnimationFrame(approachAnimId);
+}
+</script>
+<script>
+// ── Chat: driver side ─────────────────────────────────────────────────────────
+function appendChatBubble(containerEl,msg,isSent){
+  var d=document.createElement('div');
+  d.className='chat-bubble '+(isSent?'sent':'recv');
+  d.innerHTML=`<div>${escapeHtml(msg.message||msg)}</div><div class="bubble-time">${msg.timestamp||new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:false})}</div>`;
+  containerEl.appendChild(d);
+  containerEl.scrollTop=containerEl.scrollHeight;
+}
+
+function escapeHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function sendQuickMessage(text){
+  if(!currentTripId||!conn||conn.state!==signalR.HubConnectionState.Connected){
+    Swal.fire({toast:true,position:'top-end',icon:'warning',title:'Not connected to trip chat',showConfirmButton:false,timer:2000});
+    return;
+  }
+  conn.invoke('SendTripMessage',currentTripId,'driver','@ViewBag.DriverName',text).catch(()=>{});
+  // Show optimistic sent bubble
+  var container=document.getElementById('driverChatMessages');
+  if(container) appendChatBubble(container,{message:text,timestamp:new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:false})},true);
+}
+
+function sendDriverChatMsg(){
+  var inp=document.getElementById('driverChatInput');
+  var msg=(inp.value||'').trim();
+  if(!msg) return;
+  if(!currentTripId||!conn||conn.state!==signalR.HubConnectionState.Connected){
+    Swal.fire({toast:true,position:'top-end',icon:'warning',title:'Not connected to trip chat',showConfirmButton:false,timer:2000});
+    return;
+  }
+  conn.invoke('SendTripMessage',currentTripId,'driver','@ViewBag.DriverName',msg).catch(()=>{});
+  var container=document.getElementById('driverChatMessages');
+  if(container) appendChatBubble(container,{message:msg,timestamp:new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:false})},true);
+  inp.value='';
+}
+
+// ── After OTP: start ride & route simulation ──────────────────────────────────
+function startRide(tripId,passengerId,otp){
+  $.ajax({url:'/Driver/StartRide',type:'POST',data:{id:tripId,otp:otp},
+    success:function(res){
+      if(res.success){
+        closeApproachOverlay();
+        Swal.fire({title:'Trip Started!',text:'Navigating to destination...',icon:'success',timer:2500,showConfirmButton:false,background:'#fff',color:'#000'})
+          .then(()=>{
+            sessionStorage.removeItem('pendingOtp');
+            sessionStorage.removeItem('pendingRideId');
+            simulateRouteMovement(tripId,passengerId);
+          });
+      } else {
+        ['otpIn1','otpIn2','otpIn3','otpIn4'].forEach(id=>{
+          document.getElementById(id).style.borderColor='#dc2626';
+          document.getElementById(id).value='';
+        });
+        document.getElementById('otpIn1').focus();
+        Swal.fire({title:'Invalid OTP',text:res.message||'Please try again',icon:'error',background:'#fff',color:'#000',confirmButtonColor:'#000'});
+      }
+    }
+  });
+}
+
+// ── Route simulation (driver → destination) ───────────────────────────────────
+async function simulateRouteMovement(tripId,passengerId){
+  var first=$('.active-row').first();
+  var pickupAddr=first.data('pickup')||'';
+  var destAddr=first.data('dest')||'';
+  var pLat=parseFloat(first.data('pickup-lat')||0), pLng=parseFloat(first.data('pickup-lng')||0);
+  var dLat=parseFloat(first.data('drop-lat')||0), dLng=parseFloat(first.data('drop-lng')||0);
+
+  var routeCoords=window.currentRouteCoords||[];
+
+  // If stored coords are for the approach (driver→pickup), rebuild for pickup→destination
+  if(!routeCoords.length||routeCoords.length<2){
+    var fromLL=null,toLL=null;
+    if(pLat&&pLng&&dLat&&dLng){
+      fromLL={lat:pLat,lng:pLng}; toLL={lat:dLat,lng:dLng};
+    } else {
+      fromLL=await geocodeAddress(pickupAddr);
+      toLL=await geocodeAddress(destAddr);
+    }
+    if(fromLL&&toLL){
+      var route=await getOsrmRoute(fromLL.lat,fromLL.lng,toLL.lat,toLL.lng);
+      if(route) routeCoords=route.coords;
+    }
+  }
+
+  if(!routeCoords.length){
+    console.error('No route coords available for simulation');
+    return;
+  }
+
+  runSimulation(routeCoords,tripId,passengerId);
+}
+
+function runSimulation(coords,tripId,passengerId){
+  var totalMs=30000; // 30 s playback
+  var startTime=null;
+  if(window.driverSimMarker) map.removeLayer(window.driverSimMarker);
+  window.driverSimMarker=L.marker(coords[0],{icon:makeCarIcon('#000'),zIndexOffset:1000}).addTo(map);
+  map.setView(coords[0],14);
+
+  function lerp(a,b,t){return a+(b-a)*t;}
+  function getPos(progress){
+    var totalPoints=coords.length-1;
+    var floatIdx=progress*totalPoints;
+    var idx=Math.min(Math.floor(floatIdx),totalPoints-1);
+    var frac=floatIdx-idx;
+    var c1=coords[idx],c2=coords[Math.min(idx+1,totalPoints)];
+    return L.latLng(lerp(c1.lat,c2.lat,frac),lerp(c1.lng,c2.lng,frac));
+  }
+
+  var lastSignalrSend=0;
+  function frame(ts){
+    if(!startTime) startTime=ts;
+    var progress=Math.min((ts-startTime)/totalMs,1);
+    var pos=getPos(progress);
+    window.driverSimMarker.setLatLng(pos);
+    map.panTo(pos,{animate:true,duration:0.3});
+
+    // Send SignalR location every 1.5 s
+    if(ts-lastSignalrSend>1500){
+      if(conn&&conn.state===signalR.HubConnectionState.Connected){
+        conn.invoke('SendLocationUpdate',parseInt(passengerId),{latitude:pos.lat,longitude:pos.lng}).catch(()=>{});
+      }
+      lastSignalrSend=ts;
+    }
+
+    if(progress<1){
+      requestAnimationFrame(frame);
+    } else {
+      window.driverSimMarker.bindPopup('<b>Destination Reached!</b>').openPopup();
+      Swal.fire({
+        title:'Destination Reached!',
+        text:'Please confirm to complete the ride.',
+        icon:'success',
+        confirmButtonText:'Complete Ride',
+        confirmButtonColor:'#000',
+        allowOutsideClick:false,
+        background:'#fff',color:'#000'
+      }).then(()=>completeRide(tripId));
+    }
+  }
+  requestAnimationFrame(frame);
+}
+</script>
+<script>
+// ── Ride actions ─────────────────────────────────────────────────────────────
+function acceptRide(id){
+  navigator.geolocation.getCurrentPosition(
+    pos=>{doAccept(id,pos.coords.latitude,pos.coords.longitude);},
+    ()=>{doAccept(id,null,null);}
+  );
+}
+function doAccept(id,lat,lng){
+  $.ajax({url:'/Driver/AcceptRide',type:'POST',data:{id,driverLat:lat,driverLng:lng},
+    success:r=>{
+      if(r.success){
+        sessionStorage.setItem('pendingOtp',r.otp);
+        sessionStorage.setItem('pendingRideId',id);
+        location.reload();
+      } else {
+        Swal.fire({title:'Error',text:r.message,icon:'error',background:'#fff',color:'#000',confirmButtonColor:'#000'});
+      }
+    }
+  });
+}
+function completeRide(id){
+  Swal.fire({title:'Complete ride?',text:'Confirm destination reached.',icon:'success',showCancelButton:true,confirmButtonColor:'#000',cancelButtonColor:'#888',background:'#fff',color:'#000'})
+    .then(r=>{if(r.isConfirmed)$.post('/Driver/CompleteRide',{id},()=>location.reload());});
+}
+function rejectRide(id){
+  Swal.fire({title:'Cancel ride?',icon:'warning',showCancelButton:true,confirmButtonColor:'#000',cancelButtonColor:'#888',background:'#fff',color:'#000'})
+    .then(r=>{if(r.isConfirmed)$.post('/Driver/RejectRide',{id},()=>location.reload());});
+}
+
+// ── Countdown timers on pending requests ──────────────────────────────────────
+setInterval(()=>{
+  document.querySelectorAll('[id^="tc-"]').forEach(el=>{
+    var v=parseInt(el.textContent);
+    if(v>0){el.textContent=(v-1)+' s';}
+    else{var row=el.closest('tr');if(row)row.remove();}
+  });
+},1000);
+
+// ── Earnings chart ────────────────────────────────────────────────────────────
+$.get('/Driver/GetEarningsStats',d=>{
+  if(!d||!d.dates)return;
+  var ctx=document.getElementById('earningsChart').getContext('2d');
+  new Chart(ctx,{type:'line',data:{labels:d.dates,datasets:[{label:'₹',data:d.earnings,borderColor:'#000',borderWidth:2,pointBackgroundColor:'#000',tension:0.4,fill:false}]},
+    options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:'rgba(0,0,0,.05)'},ticks:{color:'#666'}},x:{grid:{display:false},ticks:{color:'#666'}}}}});
+});
+
+// ── SignalR ───────────────────────────────────────────────────────────────────
+conn=new signalR.HubConnectionBuilder().withUrl('/tripHub').withAutomaticReconnect().build();
+
+conn.on('NewTripRequest',td=>{
+  var fareDisplay = td.totalFare ? `₹${td.totalFare}` : '—';
+  var distDisplay = td.distance ? `${td.distance} km` : '—';
+  Swal.fire({
+    title:'New Ride Request',
+    html:`<div style="text-align:left;background:#f8f8f8;border-radius:10px;padding:14px;margin-top:12px">
+      <p style="margin-bottom:8px"><b>From:</b> ${td.pickupLocation}</p>
+      <p style="margin-bottom:8px"><b>To:</b> ${td.destination}</p>
+      <p style="margin-bottom:8px"><b>Distance:</b> ${distDisplay}</p>
+      <p style="margin-bottom:0"><b>Fare:</b> <span style="font-size:1.3rem;font-weight:800;color:#000">₹${td.totalFare||'—'}</span> <span style="background:${td.rideMode==='Shared'?'#e0f2fe':'#f8f8f8'};color:${td.rideMode==='Shared'?'#0369a1':'#444'};border-radius:50px;padding:2px 10px;font-size:.78rem;font-weight:600;margin-left:6px">${td.rideMode||'Private'}</span></p>
+    </div>`,
+    showCancelButton:true,confirmButtonText:'Accept',cancelButtonText:'Ignore',
+    confirmButtonColor:'#000',cancelButtonColor:'#888',background:'#fff',color:'#000',
+    timer:30000,timerProgressBar:true
+  }).then(r=>{
+    if(r.isConfirmed) acceptRide(td.tripId);
+  });
+  drawRouteAddr(td.pickupLocation,td.destination);
+});
+
+conn.on('TripCancelled',id=>{
+  Swal.fire({title:'Ride Cancelled',text:'The passenger has cancelled this ride.',icon:'info',confirmButtonColor:'#000'})
+    .then(()=>location.reload());
+});
+
+// ── Incoming chat for driver ──────────────────────────────────────────────────
+conn.on('ReceiveTripMessage',payload=>{
+  var container=document.getElementById('driverChatMessages');
+  if(!container) return;
+  var isSent=(payload.senderRole==='driver');
+  // Only show received messages here — sent messages are shown optimistically in sendQuickMessage/sendDriverChatMsg
+  if(!isSent){
+    appendChatBubble(container,payload,false);
+    playMsgSound();
+    // also show toast if overlay closed
+    if(!document.getElementById('approachOverlay').classList.contains('show')){
+      Swal.fire({toast:true,position:'top-end',icon:'info',title:'Passenger: '+escapeHtml(payload.message||''),showConfirmButton:false,timer:4000});
+    }
+  }
+});
+
+function playMsgSound(){
+  try{var ctx=new(window.AudioContext||window.webkitAudioContext)();var o=ctx.createOscillator();var g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=660;g.gain.setValueAtTime(0.15,ctx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.3);o.start();o.stop(ctx.currentTime+0.3);}catch(e){}
+}
+
+conn.start().then(()=>{
+  conn.invoke('JoinAllDriversGroup').catch(console.error);
+  // Re-join trip chat if there's an active ride
+  var first=$('.active-row').first();
+  if(first.length){
+    var tid=parseInt(first.data('trip'));
+    if(tid) conn.invoke('JoinTripChat',tid).catch(()=>{});
+  }
+  // Real GPS tracking (fallback when not in simulation)
+  if(navigator.geolocation){
+    navigator.geolocation.watchPosition(pos=>{
+      var first=$('.active-row').first();
+      if(first.length&&!window.driverSimMarker){
+        var passId=parseInt(first.data('passenger'));
+        if(conn.state===signalR.HubConnectionState.Connected){
+          conn.invoke('SendLocationUpdate',passId,{latitude:pos.coords.latitude,longitude:pos.coords.longitude}).catch(()=>{});
+        }
+      }
+    },null,{enableHighAccuracy:true,maximumAge:3000});
+  }
+}).catch(console.error);
+</script>
+</body>
+</html>
