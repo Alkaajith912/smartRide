@@ -48,6 +48,11 @@ document.addEventListener('DOMContentLoaded', async function() {
         handleFareUpdated(fareData);
     };
 
+    smartRideSignalR.onPaymentRequested = function(paymentData) {
+        console.log('Payment requested:', paymentData);
+        document.dispatchEvent(new CustomEvent('PaymentRequested', { detail: paymentData }));
+    };
+
     // Helper function to get user ID from session
     function getUserIdFromSession() {
         // This should be implemented based on how you store user ID

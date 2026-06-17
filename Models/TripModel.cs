@@ -23,12 +23,6 @@ namespace SmartRide.Models
         public int? Driver_ID { get; set; }
         public string? SharedRideGroupId { get; set; }
 
-        // OTP is never stored in plain text.
-        // Store a SHA-256 hash and an expiry so the raw code cannot be
-        // recovered from the database.
-        public string? OtpHash { get; set; }
-        public DateTime? OtpExpiresAt { get; set; }
-
         // GPS coordinates for precise fare calculation and driver matching
         public double PickupLat { get; set; }
         public double PickupLng { get; set; }
@@ -37,5 +31,8 @@ namespace SmartRide.Models
 
         // Navigation property – one trip has one payment record
         public Payment? Payment { get; set; }
+
+        // Navigation property – one trip has one passenger rating
+        public RideRating? Rating { get; set; }
     }
 }

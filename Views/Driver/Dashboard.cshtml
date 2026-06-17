@@ -132,6 +132,8 @@ tr:last-child td{border:none}
   </div>
 </div>
 
+<input type="hidden" id="driverIdMeta" value="@ViewBag.DriverId" />
+
 <div class="main">
   <div class="topbar">
     <h2 id="tabTitle">Dashboard</h2>
@@ -144,7 +146,7 @@ tr:last-child td{border:none}
       <div class="stat-row">
         <div class="stat-card"><div class="stat-icon"><i class="bi bi-car-front-fill"></i></div><div class="stat-lbl">Total Rides</div><div class="stat-val">@ViewBag.TotalRidesCount</div></div>
         <div class="stat-card"><div class="stat-icon"><i class="bi bi-cash"></i></div><div class="stat-lbl">Today's Earnings</div><div class="stat-val">₹@ViewBag.TodayEarnings</div></div>
-        <div class="stat-card"><div class="stat-icon"><i class="bi bi-star-fill"></i></div><div class="stat-lbl">Rating</div><div class="stat-val">4.9</div></div>
+        <div class="stat-card"><div class="stat-icon"><i class="bi bi-star-fill"></i></div><div class="stat-lbl">Rating</div><div class="stat-val">@ViewBag.AverageRating</div></div>
       </div>
       <div class="map-card">
         <div class="map-card-hd"><i class="bi bi-map"></i> Live Route View</div>
@@ -705,8 +707,136 @@ function doAccept(id,lat,lng){
   });
 }
 function completeRide(id){
-  Swal.fire({title:'Complete ride?',text:'Confirm destination reached.',icon:'success',showCancelButton:true,confirmButtonColor:'#000',cancelButtonColor:'#888',background:'#fff',color:'#000'})
-    .then(r=>{if(r.isConfirmed)$.post('/Driver/CompleteRide',{id},()=>location.reload());});
+  // First fetch driver's payment info (UPI/QR), then show collection modal
+  $.get('/Driver/GetDriverQr', { driverId: getDriverIdFromPage() }, function(qr) {
+    showPaymentCollectionModal(id, qr);
+  }).fail(function() {
+    showPaymentCollectionModal(id, { upiId:'', qrCodePath:'', driverName:'' });
+  });
+}
+
+function getDriverIdFromPage(){
+  // driver ID is embedded in the sidebar footer data attribute
+  var el = document.getElementById('driverIdMeta');
+  return el ? parseInt(el.value) : 0;
+}
+
+function showPaymentCollectionModal(tripId, qr){
+  // Get fare from the active ride row
+  var row = document.querySelector('.active-row[data-trip="'+tripId+'"]');
+  var fareText = row ? (row.querySelector('td:nth-child(4)')?.textContent || '').replace('₹','').trim() : '—';
+
+  var upiId      = qr.upiId      || '';
+  var qrPath     = qr.qrCodePath || '';
+  var hasQr      = qrPath.length > 0;
+  var qrImgHtml  = hasQr
+    ? `<div style="background:#f8f8f8;border-radius:12px;padding:14px;display:inline-block;margin:10px 0">
+         <img src="${qrPath}" style="width:200px;height:200px;border-radius:8px;display:block"/>
+       </div>`
+    : `<div style="background:#fff9e6;border:1px solid #fed7aa;border-radius:10px;padding:12px;font-size:.78rem;color:#92400e;margin:10px 0">
+         No QR set up. <a href="/Driver/EditProfile" style="color:#000;font-weight:700">Add UPI ID →</a>
+       </div>`;
+
+  var copyBtnHtml = hasQr
+    ? `<br><button type="button" onclick="copyQrLinkDriver('${qrPath}')"
+         style="padding:7px 16px;border-radius:8px;background:#fff;border:1.5px solid #e0e0e0;font-size:.76rem;font-weight:600;cursor:pointer;margin-top:6px;font-family:inherit">
+         📋 Copy QR Link
+       </button>`
+    : '';
+
+  Swal.fire({
+    title: '💳 Collect Payment',
+    html: `
+      <div style="text-align:center;padding:0 4px">
+        <div style="font-size:2rem;font-weight:800;letter-spacing:-1px;margin-bottom:4px">₹${fareText}</div>
+        <div style="font-size:.82rem;color:#666;margin-bottom:18px">Choose how the passenger will pay</div>
+
+        <div style="display:flex;gap:10px;justify-content:center;margin-bottom:18px">
+          <button id="drvBtnCash" type="button" onclick="drvSelectMethod('cash')"
+            style="flex:1;max-width:140px;padding:13px 8px;border-radius:12px;background:#000;color:#fff;border:2px solid #000;font-size:.88rem;font-weight:700;cursor:pointer">
+            💵 Cash
+          </button>
+          <button id="drvBtnUpi" type="button" onclick="drvSelectMethod('upi')"
+            style="flex:1;max-width:140px;padding:13px 8px;border-radius:12px;background:#f8f8f8;color:#000;border:2px solid #e0e0e0;font-size:.88rem;font-weight:700;cursor:pointer">
+            📱 UPI
+          </button>
+        </div>
+
+        <div id="drvCashSection" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:14px;font-size:.88rem;color:#166534;font-weight:600">
+          ✅ Collect ₹${fareText} in cash from passenger
+        </div>
+
+        <div id="drvUpiSection" style="display:none;text-align:center">
+          <div style="font-size:.82rem;color:#666;margin-bottom:6px">Show this QR to the passenger to scan</div>
+          ${qrImgHtml}
+          ${upiId ? `<div style="font-weight:700;font-size:.9rem;color:#000;margin:6px 0">${upiId}</div>` : ''}
+          ${copyBtnHtml}
+          <div style="margin-top:10px">
+            <input id="drvUpiRef" type="text" placeholder="Enter UPI transaction ref. (optional)"
+              style="width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid #e0e0e0;font-size:.83rem;font-family:inherit;outline:none;box-sizing:border-box"/>
+          </div>
+        </div>
+      </div>`,
+    showCancelButton: true,
+    confirmButtonText: 'Mark Paid & Complete',
+    cancelButtonText: 'Cancel',
+    confirmButtonColor: '#000',
+    cancelButtonColor: '#888',
+    background: '#fff',
+    color: '#000',
+    allowOutsideClick: false,
+    didOpen: () => {
+      window._drvMethod = 'cash';
+      window.drvSelectMethod = function(m) {
+        window._drvMethod = m;
+        var bc = document.getElementById('drvBtnCash');
+        var bu = document.getElementById('drvBtnUpi');
+        var cs = document.getElementById('drvCashSection');
+        var us = document.getElementById('drvUpiSection');
+        if (m === 'cash') {
+          bc.style.background='#000'; bc.style.color='#fff'; bc.style.borderColor='#000';
+          bu.style.background='#f8f8f8'; bu.style.color='#000'; bu.style.borderColor='#e0e0e0';
+          cs.style.display='block'; us.style.display='none';
+        } else {
+          bu.style.background='#000'; bu.style.color='#fff'; bu.style.borderColor='#000';
+          bc.style.background='#f8f8f8'; bc.style.color='#000'; bc.style.borderColor='#e0e0e0';
+          us.style.display='block'; cs.style.display='none';
+        }
+      };
+      window.copyQrLinkDriver = function(path) {
+        var url = window.location.origin + path;
+        navigator.clipboard.writeText(url).then(function() {
+          Swal.showValidationMessage('✓ QR link copied to clipboard!');
+          setTimeout(() => Swal.resetValidationMessage(), 2000);
+        }).catch(function() { prompt('Copy this link:', url); });
+      };
+    },
+    preConfirm: () => {
+      var method = window._drvMethod || 'cash';
+      var ref = (method === 'upi' && document.getElementById('drvUpiRef'))
+        ? document.getElementById('drvUpiRef').value.trim() : '';
+      // Store for use after confirmation
+      window._pendingPaymentMethod = method;
+      window._pendingPaymentRef    = ref;
+      return true;
+    }
+  }).then(result => {
+    if (result.isConfirmed) {
+      var method = window._pendingPaymentMethod || 'cash';
+      var ref    = window._pendingPaymentRef || '';
+      $.post('/Driver/CompleteRide', { id: tripId, paymentMethod: method, transactionRef: ref }, function(res) {
+        if (res.success) {
+          Swal.fire({
+            toast: true, position: 'top-end', icon: 'success',
+            title: 'Ride completed & payment recorded!',
+            showConfirmButton: false, timer: 2500
+          }).then(() => location.reload());
+        } else {
+          Swal.fire('Error', res.message || 'Could not complete ride.', 'error');
+        }
+      });
+    }
+  });
 }
 function rejectRide(id){
   Swal.fire({title:'Cancel ride?',icon:'warning',showCancelButton:true,confirmButtonColor:'#000',cancelButtonColor:'#888',background:'#fff',color:'#000'})

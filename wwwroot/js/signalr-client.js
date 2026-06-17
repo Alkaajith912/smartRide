@@ -70,6 +70,12 @@ class SmartRideSignalR {
             this.onFareUpdated(fareData);
         });
 
+        this.connection.on("PaymentRequested", (paymentData) => {
+            console.log("Payment Requested:", paymentData);
+            document.dispatchEvent(new CustomEvent('PaymentRequested', { detail: paymentData }));
+            this.onPaymentRequested(paymentData);
+        });
+
         this.connection.on("JoinedPassengerGroup", (userId) => {
             console.log("Joined Passenger Group:", userId);
         });
@@ -184,6 +190,11 @@ class SmartRideSignalR {
     onFareUpdated(fareData) {
         // Override this in your implementation
         console.log("Override onFareUpdated to handle fare updates");
+    }
+
+    onPaymentRequested(paymentData) {
+        // Override this in your implementation
+        console.log("Override onPaymentRequested to handle payment requests");
     }
 
     // Stop connection

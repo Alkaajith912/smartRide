@@ -5,372 +5,315 @@
 }
 
 <style>
-    .sidebar-container { 
-        margin-top: 0 !important; 
-        border-radius: 0 !important; 
-        height: 100vh !important;
-        border-right: 1px solid #eee !important;
-        box-shadow: none !important;
-        background-color: #ffffff !important;
-    }
-
-    .history-container {
-        max-width: 1200px;
-        margin: 0 auto;
-        padding: 20px;
-    }
-
-    .stats-cards {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 20px;
-        margin-bottom: 30px;
-    }
-
-    .stat-card {
-        background: white;
-        padding: 20px;
-        border-radius: 15px;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        text-align: center;
-    }
-
-    .stat-card h3 {
-        font-size: 2rem;
-        font-weight: 700;
-        color: #ffc107;
-        margin-bottom: 5px;
-    }
-
-    .stat-card p {
-        font-size: 0.9rem;
-        color: #666;
-        margin: 0;
-    }
-
-    .history-table {
-        background: white;
-        border-radius: 15px;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        overflow: hidden;
-    }
-
-    .history-table thead {
-        background: #ffc107;
-    }
-
-    .history-table th {
-        padding: 15px;
-        font-weight: 600;
-        font-size: 0.9rem;
-        border: none;
-    }
-
-    .history-table td {
-        padding: 15px;
-        vertical-align: middle;
-        border-bottom: 1px solid #eee;
-    }
-
-    .history-table tr:last-child td {
-        border-bottom: none;
-    }
-
-    .badge {
-        padding: 6px 12px;
-        border-radius: 20px;
-        font-size: 0.8rem;
-        font-weight: 600;
-    }
-
-    .badge-pending { background: #fff3cd; color: #856404; }
-    .badge-confirmed { background: #d1e7dd; color: #0f5132; }
-    .badge-completed { background: #d4edda; color: #155724; }
-    .badge-cancelled { background: #f8d7da; color: #721c24; }
-    .badge-started { background: #cce5ff; color: #004085; }
-
-    .btn-details {
-        background: #ffc107;
-        color: #000;
-        border: none;
-        padding: 8px 16px;
-        border-radius: 20px;
-        font-size: 0.85rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: 0.3s;
-    }
-
-    .btn-details:hover {
-        background: #e5ad06;
-    }
-
-    .filter-section {
-        background: white;
-        padding: 20px;
-        border-radius: 15px;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-        margin-bottom: 20px;
-    }
-
-    .filter-btn {
-        background: #ffc107;
-        color: #000;
-        border: none;
-        padding: 8px 20px;
-        border-radius: 20px;
-        font-size: 0.85rem;
-        font-weight: 600;
-        cursor: pointer;
-        margin-right: 10px;
-        margin-bottom: 10px;
-        transition: 0.3s;
-    }
-
-    .filter-btn:hover, .filter-btn.active {
-        background: #000;
-        color: #fff;
-    }
-
-    .empty-state {
-        text-align: center;
-        padding: 60px 20px;
-        color: #999;
-    }
-
-    .empty-state i {
-        font-size: 4rem;
-        margin-bottom: 20px;
-    }
+.history-wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px; }
+/* stat cards */
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: #fff; border-radius: 14px; padding: 20px; border: 1px solid #eee; display: flex; align-items: center; gap: 14px; }
+.stat-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex-shrink: 0; }
+.stat-icon.y { background: #fffbeb; }
+.stat-icon.g { background: #eefbef; }
+.stat-icon.r { background: #fef2f2; }
+.stat-icon.b { background: #e0f2fe; }
+.stat-lbl { font-size: .72rem; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: .3px; margin-bottom: 3px; }
+.stat-val { font-size: 1.5rem; font-weight: 700; color: #000; }
+/* filter */
+.filter-bar { background: #fff; border-radius: 14px; border: 1px solid #eee; padding: 14px 18px; margin-bottom: 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.filter-bar span { font-size: .8rem; font-weight: 600; color: #888; margin-right: 4px; }
+.flt-btn { padding: 6px 16px; border-radius: 50px; border: 1.5px solid #e0e0e0; background: #fff; font-size: .78rem; font-weight: 600; cursor: pointer; font-family: inherit; transition: .2s; color: #333; }
+.flt-btn:hover, .flt-btn.active { background: #000; color: #fff; border-color: #000; }
+/* table */
+.tbl-wrap { background: #fff; border-radius: 14px; border: 1px solid #eee; overflow: hidden; }
+.tbl-wrap table { width: 100%; border-collapse: collapse; }
+.tbl-wrap th { padding: 10px 16px; font-size: .73rem; font-weight: 600; color: #888; text-align: left; background: #f8f8f8; border-bottom: 1px solid #eee; white-space: nowrap; }
+.tbl-wrap td { padding: 13px 16px; font-size: .84rem; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+.tbl-wrap tr:last-child td { border: none; }
+.tbl-wrap tr:hover td { background: #fafafa; }
+/* badges */
+.badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 50px; padding: 3px 10px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.b-completed  { background: #eefbef; color: #1a7d2e; }
+.b-confirmed  { background: #f0fdf4; color: #15803d; }
+.b-started    { background: #e0f2fe; color: #0369a1; }
+.b-pending    { background: #fff7ed; color: #c2410c; }
+.b-cancelled  { background: #fef2f2; color: #dc2626; }
+.b-paid       { background: #eefbef; color: #1a7d2e; }
+.b-unpaid     { background: #fff7ed; color: #c2410c; }
+.b-none       { background: #f8f8f8; color: #aaa; border: 1px solid #e0e0e0; }
+.b-shared     { background: #e0f2fe; color: #0369a1; }
+.b-private    { background: #f8f8f8; color: #444; border: 1px solid #e0e0e0; }
+/* detail btn */
+.btn-det { background: #000; color: #fff; border: none; padding: 6px 14px; border-radius: 8px; font-size: .78rem; font-weight: 600; cursor: pointer; transition: .2s; }
+.btn-det:hover { background: #333; }
+/* empty */
+.empty-state { text-align: center; padding: 60px 20px; color: #aaa; }
+.empty-state i { font-size: 3rem; margin-bottom: 14px; display: block; }
 </style>
 
-<div class="history-container">
-    <h2 class="mb-4">Ride History</h2>
+<div class="history-wrap">
+  <h2 class="mb-4" style="font-size:1.4rem;font-weight:700">Ride History</h2>
 
-    <!-- Statistics Cards -->
-    <div class="stats-cards">
-        <div class="stat-card">
-            <h3>@ViewBag.TotalRides</h3>
-            <p>Total Rides</p>
-        </div>
-        <div class="stat-card">
-            <h3>@ViewBag.CompletedRides</h3>
-            <p>Completed</p>
-        </div>
-        <div class="stat-card">
-            <h3>@ViewBag.CancelledRides</h3>
-            <p>Cancelled</p>
-        </div>
-        <div class="stat-card">
-            <h3>₹@ViewBag.TotalSpent</h3>
-            <p>Total Spent</p>
-        </div>
-    </div>
+  <!-- Stats -->
+  <div class="stat-row">
+    <div class="stat-card"><div class="stat-icon b">🚗</div><div><div class="stat-lbl">Total Rides</div><div class="stat-val">@ViewBag.TotalRides</div></div></div>
+    <div class="stat-card"><div class="stat-icon g">✅</div><div><div class="stat-lbl">Completed</div><div class="stat-val">@ViewBag.CompletedRides</div></div></div>
+    <div class="stat-card"><div class="stat-icon r">❌</div><div><div class="stat-lbl">Cancelled</div><div class="stat-val">@ViewBag.CancelledRides</div></div></div>
+    <div class="stat-card"><div class="stat-icon y">💰</div><div><div class="stat-lbl">Total Spent</div><div class="stat-val">₹@ViewBag.TotalSpent</div></div></div>
+  </div>
 
-    <!-- Filter Section -->
-    <div class="filter-section">
-        <h5 class="mb-3">Filter by Status</h5>
-        <button class="filter-btn active" onclick="filterRides('all')">All</button>
-        <button class="filter-btn" onclick="filterRides('Completed')">Completed</button>
-        <button class="filter-btn" onclick="filterRides('Cancelled')">Cancelled</button>
-        <button class="filter-btn" onclick="filterRides('Pending')">Pending</button>
-        <button class="filter-btn" onclick="filterRides('Confirmed')">Confirmed</button>
-    </div>
+  <!-- Filters -->
+  <div class="filter-bar">
+    <span>Filter:</span>
+    <button class="flt-btn active" onclick="filterRides('all',this)">All</button>
+    <button class="flt-btn" onclick="filterRides('Completed',this)">Completed</button>
+    <button class="flt-btn" onclick="filterRides('Cancelled',this)">Cancelled</button>
+    <button class="flt-btn" onclick="filterRides('Pending',this)">Pending</button>
+    <button class="flt-btn" onclick="filterRides('Confirmed',this)">Confirmed</button>
+  </div>
 
-    <!-- History Table -->
-    <div class="history-table">
-        @if (Model != null && Model.Any())
-        {
-            <table class="table table-hover mb-0" id="historyTable">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Pickup</th>
-                        <th>Destination</th>
-                        <th>Mode</th>
-                        <th>Cab Type</th>
-                        <th>Fare</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var ride in Model)
-                    {
-                        <tr data-status="@ride.Status">
-                            <td>
-                                <div style="font-weight: 600;">@ride.BookingDate.ToString("MMM dd, yyyy")</div>
-                                <div style="font-size: 0.8rem; color: #999;">@ride.BookingDate.ToString("hh:mm tt")</div>
-                            </td>
-                            <td>@ride.PickupLocation</td>
-                            <td>@ride.Destination</td>
-                            <td>@ride.RideMode</td>
-                            <td>@ride.CabType</td>
-                            <td style="font-weight: 700;">₹@ride.TotalFare</td>
-                            <td>
-                                <span class="badge badge-@ride.Status.ToLower()">@ride.Status</span>
-                            </td>
-                            <td>
-                                <button class="btn-details" onclick="showRideDetails(@ride.Trip_ID)">Details</button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        }
-        else
-        {
-            <div class="empty-state">
-                <i class="bi bi-car-front"></i>
-                <h4>No rides yet</h4>
-                <p>Book your first ride to see your history here!</p>
-                <a href="/User/Dashboard" class="btn-details" style="margin-top: 15px;">Book a Ride</a>
-            </div>
-        }
-    </div>
+  <!-- Table -->
+  <div class="tbl-wrap">
+    @if (Model != null && Model.Any())
+    {
+      <table id="historyTable">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Route</th>
+            <th>Mode</th>
+            <th>Cab</th>
+            <th>Fare</th>
+            <th>Ride Status</th>
+            <th>Payment</th>
+            <th>Method</th>
+            <th>Rating</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var ride in Model)
+          {
+            var st = (ride.Status ?? "").ToLower();
+            var stBadge = st == "completed" ? "b-completed"
+                        : st == "confirmed" ? "b-confirmed"
+                        : st == "started"   ? "b-started"
+                        : st == "cancelled" ? "b-cancelled"
+                        : "b-pending";
+            var pay = ride.Payment;
+            var payBadge  = pay?.Status == "Paid" ? "b-paid" : pay != null ? "b-unpaid" : "b-none";
+            var payLabel  = pay?.Status ?? "—";
+            var payMethod = pay?.PaymentMethod;
+
+            <tr data-status="@ride.Status">
+              <td style="white-space:nowrap">
+                <div style="font-weight:600">@ride.BookingDate.ToString("MMM dd, yyyy")</div>
+                <div style="font-size:.77rem;color:#aaa">@ride.BookingDate.ToString("hh:mm tt")</div>
+              </td>
+              <td>
+                <div style="font-weight:600;font-size:.85rem">@ride.PickupLocation</div>
+                <div style="font-size:.77rem;color:#888;margin-top:2px">→ @ride.Destination</div>
+              </td>
+              <td><span class="badge @(ride.RideMode=="Shared"?"b-shared":"b-private")">@ride.RideMode</span></td>
+              <td style="font-size:.82rem;color:#555">@ride.CabType · @ride.Seats seat@(ride.Seats != 1 ? "s" : "")</td>
+              <td style="font-weight:700;font-size:.95rem">₹@ride.TotalFare</td>
+              <td><span class="badge @stBadge">@ride.Status</span></td>
+              <td><span class="badge @payBadge">@payLabel</span></td>
+              <td style="font-size:.82rem;color:#555">
+                @if (payMethod != null)
+                {
+                  @(payMethod == "UPI" ? "📱 UPI" : "💵 Cash")
+                }
+                else
+                {
+                  <span style="color:#ccc">—</span>
+                }
+              </td>
+              <td>
+                @if (ride.Rating != null)
+                {
+                  <span style="color:#f59e0b;font-size:.9rem;letter-spacing:1px">
+                    @for (int i = 1; i <= 5; i++) { @(i <= ride.Rating.Stars ? "★" : "☆") }
+                  </span>
+                  @if (!string.IsNullOrEmpty(ride.Rating.Feedback))
+                  {
+                    <div style="font-size:.72rem;color:#888;margin-top:2px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="@ride.Rating.Feedback">
+                      "@ride.Rating.Feedback"
+                    </div>
+                  }
+                }
+                else if (ride.Status == "Completed" && ride.Payment?.Status == "Paid")
+                {
+                  <span style="font-size:.75rem;color:#f59e0b;font-weight:600;cursor:pointer"
+                        onclick="openRateModal(@ride.Trip_ID)">Rate ride</span>
+                }
+                else { <span style="color:#ccc;font-size:.8rem">—</span> }
+              </td>
+              <td><button class="btn-det" onclick="showRideDetails(@ride.Trip_ID)">Details</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+    else
+    {
+      <div class="empty-state">
+        <i class="bi bi-car-front"></i>
+        <h5>No rides yet</h5>
+        <p style="font-size:.88rem">Book your first ride to see history here.</p>
+        <a href="/User/Dashboard" class="btn-det" style="display:inline-block;margin-top:12px;text-decoration:none">Book a Ride</a>
+      </div>
+    }
+  </div>
 </div>
 
 <!-- Ride Details Modal -->
 <div class="modal fade" id="rideDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Ride Details</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body" id="rideDetailsContent">
-                <div class="text-center">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Loading...</span>
-                    </div>
-                </div>
-            </div>
-        </div>
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Trip Details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="rideDetailsContent">
+        <div class="text-center py-4"><div class="spinner-border text-dark" role="status"></div></div>
+      </div>
     </div>
+  </div>
 </div>
 
 @section Scripts {
-    <script>
-        function filterRides(status) {
-            // Update active button
-            document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
-            event.target.classList.add('active');
+<script>
+function filterRides(status, btn) {
+  document.querySelectorAll('.flt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('#historyTable tbody tr').forEach(row => {
+    row.style.display = (status === 'all' || row.dataset.status === status) ? '' : 'none';
+  });
+}
 
-            // Filter table rows
-            const rows = document.querySelectorAll('#historyTable tbody tr');
-            rows.forEach(row => {
-                if (status === 'all' || row.getAttribute('data-status') === status) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-        }
+function openRateModal(tripId) {
+  var currentRating = 0;
+  var labels = ['','Poor','Fair','Good','Very Good','Excellent'];
+  Swal.fire({
+    title: '⭐ Rate Your Ride',
+    html: `<p style="color:#666;margin-bottom:16px">How was your experience?</p>
+      <div id="srStars" style="font-size:2.8rem;color:#f59e0b;cursor:pointer;letter-spacing:6px;margin-bottom:12px">
+        <i class="bi bi-star rh-star" data-val="1"></i>
+        <i class="bi bi-star rh-star" data-val="2"></i>
+        <i class="bi bi-star rh-star" data-val="3"></i>
+        <i class="bi bi-star rh-star" data-val="4"></i>
+        <i class="bi bi-star rh-star" data-val="5"></i>
+      </div>
+      <div id="srLabel" style="font-size:.88rem;font-weight:600;min-height:20px;margin-bottom:12px"></div>
+      <textarea id="srFeedback" placeholder="Write a comment (optional)..."
+        style="width:100%;padding:10px 12px;border:1.5px solid #e0e0e0;border-radius:10px;font-size:.83rem;font-family:inherit;resize:none;outline:none;box-sizing:border-box"
+        rows="3" maxlength="500"></textarea>
+      <div style="font-size:.7rem;color:#aaa;text-align:right;margin-top:4px"><span id="srCount">0</span>/500</div>`,
+    showCancelButton: true,
+    confirmButtonText: 'Submit',
+    cancelButtonText: 'Cancel',
+    confirmButtonColor: '#000',
+    background: '#fff',
+    color: '#000',
+    didOpen: () => {
+      var stars = document.querySelectorAll('.rh-star');
+      stars.forEach(s => {
+        s.addEventListener('click', e => {
+          currentRating = parseInt(e.target.getAttribute('data-val'));
+          stars.forEach(st => {
+            parseInt(st.getAttribute('data-val')) <= currentRating
+              ? st.classList.replace('bi-star','bi-star-fill')
+              : st.classList.replace('bi-star-fill','bi-star');
+          });
+          document.getElementById('srLabel').textContent = labels[currentRating];
+        });
+        s.addEventListener('mouseenter', e => {
+          var hv = parseInt(e.target.getAttribute('data-val'));
+          stars.forEach(st => parseInt(st.getAttribute('data-val')) <= hv
+            ? st.classList.replace('bi-star','bi-star-fill')
+            : st.classList.replace('bi-star-fill','bi-star'));
+        });
+        s.addEventListener('mouseleave', () => {
+          stars.forEach(st => parseInt(st.getAttribute('data-val')) <= currentRating
+            ? st.classList.replace('bi-star','bi-star-fill')
+            : st.classList.replace('bi-star-fill','bi-star'));
+        });
+      });
+      document.getElementById('srFeedback').addEventListener('input', function() {
+        document.getElementById('srCount').textContent = this.value.length;
+      });
+    },
+    preConfirm: () => {
+      if (currentRating < 1) {
+        Swal.showValidationMessage('Please select a star rating');
+        return false;
+      }
+      var feedback = document.getElementById('srFeedback').value.trim();
+      return fetch('/User/SubmitRating', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tripId: tripId, stars: currentRating, feedback: feedback })
+      }).then(r => r.json()).then(res => {
+        if (!res.success) Swal.showValidationMessage(res.message || 'Could not save rating');
+      }).catch(() => Swal.showValidationMessage('Network error'));
+    }
+  }).then(r => { if (r.isConfirmed) location.reload(); });
+}
 
-        function showRideDetails(tripId) {
-            // Show modal with loading
-            const modal = new bootstrap.Modal(document.getElementById('rideDetailsModal'));
-            document.getElementById('rideDetailsContent').innerHTML = `
-                <div class="text-center">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Loading...</span>
-                    </div>
-                </div>
-            `;
-            modal.show();
+function showRideDetails(tripId) {
+  const modal = new bootstrap.Modal(document.getElementById('rideDetailsModal'));
+  document.getElementById('rideDetailsContent').innerHTML =
+    '<div class="text-center py-4"><div class="spinner-border text-dark" role="status"></div></div>';
+  modal.show();
 
-            // Fetch ride details
-            fetch(`/User/GetRideDetails?id=${tripId}`)
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        const ride = data.data;
-                        const driverHtml = ride.driver ? `
-                            <div class="card mt-3">
-                                <div class="card-body">
-                                    <h6 class="card-title">Driver Information</h6>
-                                    <div class="d-flex align-items-center">
-                                        <div class="me-3">
-                                            ${ride.driver.profilePicture 
-                                                ? `<img src="/images/profiles/${ride.driver.profilePicture}" class="rounded-circle" style="width: 50px; height: 50px; object-fit: cover;">`
-                                                : `<div class="rounded-circle bg-warning d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
-                                                    <i class="bi bi-person-fill text-white"></i>
-                                                   </div>`
-                                            }
-                                        </div>
-                                        <div>
-                                            <div style="font-weight: 600;">${ride.driver.name}</div>
-                                            <div style="font-size: 0.85rem; color: #666;">${ride.driver.vehicleNumber || 'Vehicle'}</div>
-                                            <div style="font-size: 0.85rem; color: #666;">${ride.driver.licensePlate || 'License'}</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        ` : '<p class="text-muted mt-3">No driver assigned yet</p>';
+  fetch(`/User/GetRideDetails?id=${tripId}`)
+    .then(r => r.json())
+    .then(data => {
+      if (!data.success) {
+        document.getElementById('rideDetailsContent').innerHTML =
+          `<div class="alert alert-danger">${data.message}</div>`;
+        return;
+      }
+      const ride = data.data;
+      const driverHtml = ride.driver
+        ? `<div style="background:#f8f8f8;border-radius:12px;padding:16px;margin-top:4px">
+             <div style="font-weight:700;margin-bottom:4px">${ride.driver.name}</div>
+             <div style="font-size:.83rem;color:#666">${ride.driver.vehicleNumber || ''} · ${ride.driver.licensePlate || ''}</div>
+           </div>`
+        : '<p class="text-muted small">No driver assigned</p>';
 
-                        document.getElementById('rideDetailsContent').innerHTML = `
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <h6>Trip Information</h6>
-                                    <table class="table table-sm">
-                                        <tr>
-                                            <td><strong>Date:</strong></td>
-                                            <td>${new Date(ride.bookingDate).toLocaleString()}</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Pickup:</strong></td>
-                                            <td>${ride.pickupLocation}</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Destination:</strong></td>
-                                            <td>${ride.destination}</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Distance:</strong></td>
-                                            <td>${ride.distance} km</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Mode:</strong></td>
-                                            <td>${ride.rideMode}</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Seats:</strong></td>
-                                            <td>${ride.seats}</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Cab Type:</strong></td>
-                                            <td>${ride.cabType}</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Total Fare:</strong></td>
-                                            <td style="font-weight: 700; color: #ffc107;">₹${ride.totalFare}</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Status:</strong></td>
-                                            <td><span class="badge badge-${ride.status.toLowerCase()}">${ride.status}</span></td>
-                                        </tr>
-                                    </table>
-                                </div>
-                                <div class="col-md-6">
-                                    ${driverHtml}
-                                </div>
-                            </div>
-                        `;
-                    } else {
-                        document.getElementById('rideDetailsContent').innerHTML = `
-                            <div class="alert alert-danger">
-                                ${data.message}
-                            </div>
-                        `;
-                    }
-                })
-                .catch(error => {
-                    document.getElementById('rideDetailsContent').innerHTML = `
-                        <div class="alert alert-danger">
-                            Error loading ride details. Please try again.
-                        </div>
-                    `;
-                });
-        }
-    </script>
+      const payHtml = (ride.payment || ride.paymentStatus)
+        ? `<tr><td><strong>Payment:</strong></td><td>
+             <span class="badge rounded-pill ${(ride.paymentStatus||'') === 'Paid' ? 'bg-success' : 'bg-warning text-dark'}">
+               ${ride.paymentStatus || '—'}
+             </span>
+             ${ride.paymentMethod ? ` &nbsp; ${ride.paymentMethod === 'UPI' ? '📱 UPI' : '💵 Cash'}` : ''}
+           </td></tr>`
+        : '';
+
+      document.getElementById('rideDetailsContent').innerHTML = `
+        <div class="row g-3">
+          <div class="col-md-7">
+            <table class="table table-sm">
+              <tr><td><strong>Date:</strong></td><td>${new Date(ride.bookingDate).toLocaleString()}</td></tr>
+              <tr><td><strong>Pickup:</strong></td><td>${ride.pickupLocation}</td></tr>
+              <tr><td><strong>Destination:</strong></td><td>${ride.destination}</td></tr>
+              <tr><td><strong>Distance:</strong></td><td>${ride.distance} km</td></tr>
+              <tr><td><strong>Mode:</strong></td><td>${ride.rideMode}</td></tr>
+              <tr><td><strong>Cab · Seats:</strong></td><td>${ride.cabType} · ${ride.seats}</td></tr>
+              <tr><td><strong>Fare:</strong></td><td style="font-weight:700">₹${ride.totalFare}</td></tr>
+              <tr><td><strong>Status:</strong></td><td>${ride.status}</td></tr>
+              ${payHtml}
+            </table>
+          </div>
+          <div class="col-md-5">
+            <p class="fw-bold mb-2">Driver</p>
+            ${driverHtml}
+          </div>
+        </div>`;
+    })
+    .catch(() => {
+      document.getElementById('rideDetailsContent').innerHTML =
+        '<div class="alert alert-danger">Error loading details.</div>';
+    });
+}
+</script>
 }

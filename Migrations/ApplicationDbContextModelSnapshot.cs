@@ -198,6 +198,41 @@ namespace SmartRide.Migrations
                     b.ToTable("Payments");
                 });
 
+            modelBuilder.Entity("SmartRide.Models.RideRating", b =>
+                {
+                    b.Property<int>("Rating_ID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Rating_ID"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Driver_ID")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Feedback")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Passenger_ID")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Trip_ID")
+                        .HasColumnType("int");
+
+                    b.HasKey("Rating_ID");
+
+                    b.HasIndex("Trip_ID")
+                        .IsUnique();
+
+                    b.ToTable("RideRatings");
+                });
+
             modelBuilder.Entity("SmartRide.Models.SavedContact", b =>
                 {
                     b.Property<int>("Id")
@@ -266,12 +301,6 @@ namespace SmartRide.Migrations
                         .HasColumnType("float");
 
                     b.Property<string>("OriginalFare")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime?>("OtpExpiresAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("OtpHash")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<double>("PickupLat")
@@ -395,6 +424,17 @@ namespace SmartRide.Migrations
                     b.Navigation("Trip");
                 });
 
+            modelBuilder.Entity("SmartRide.Models.RideRating", b =>
+                {
+                    b.HasOne("SmartRide.Models.TripModel", "Trip")
+                        .WithOne("Rating")
+                        .HasForeignKey("SmartRide.Models.RideRating", "Trip_ID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+                });
+
             modelBuilder.Entity("SmartRide.Models.SavedContact", b =>
                 {
                     b.HasOne("SmartRide.Models.UserModel", "User")
@@ -409,6 +449,8 @@ namespace SmartRide.Migrations
             modelBuilder.Entity("SmartRide.Models.TripModel", b =>
                 {
                     b.Navigation("Payment");
+
+                    b.Navigation("Rating");
                 });
 #pragma warning restore 612, 618
         }

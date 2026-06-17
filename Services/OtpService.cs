@@ -1,56 +1,51 @@
 using System;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
-using SmartRide.Models;
 
 namespace SmartRide.Services
 {
     /// <summary>
-    /// Generates, hashes and validates ride OTPs.
-    /// The plain-text OTP is shown to the passenger once and never persisted;
-    /// only a SHA-256 hash + expiry window is stored in the Trip row.
+    /// Manages ride OTPs entirely in memory — no database column needed.
+    /// Key: Trip_ID  |  Value: (SHA-256 hash, expiry)
+    /// The plain-text OTP is returned once and never persisted anywhere.
     /// </summary>
     public static class OtpService
     {
         private const int OtpValidMinutes = 10;
 
+        // Thread-safe in-memory store: tripId → (hash, expiry)
+        private static readonly ConcurrentDictionary<int, (string Hash, DateTime Expiry)>
+            _store = new();
+
         /// <summary>
-        /// Generates a 4-digit OTP, stamps the trip with its hash + expiry,
-        /// and returns the plain-text code to send to the passenger.
-        /// Call SaveChanges() after this.
+        /// Generates a 4-digit OTP, stores its hash in memory, and returns
+        /// the plain-text code to send to the passenger via SignalR.
         /// </summary>
-        public static string GenerateAndStamp(TripModel trip)
+        public static string Generate(int tripId)
         {
             string plain = new Random().Next(1000, 9999).ToString();
-            trip.OtpHash = Hash(plain);
-            trip.OtpExpiresAt = DateTime.UtcNow.AddMinutes(OtpValidMinutes);
+            _store[tripId] = (Hash(plain), DateTime.UtcNow.AddMinutes(OtpValidMinutes));
             return plain;
         }
 
         /// <summary>
-        /// Returns true when <paramref name="plainOtp"/> matches the stored hash
-        /// and the OTP has not expired.
+        /// Returns true if <paramref name="plainOtp"/> matches the stored hash
+        /// and has not expired.
         /// </summary>
-        public static bool Verify(TripModel trip, string plainOtp)
+        public static bool Verify(int tripId, string plainOtp)
         {
-            if (string.IsNullOrEmpty(trip.OtpHash)) return false;
-            if (trip.OtpExpiresAt.HasValue && DateTime.UtcNow > trip.OtpExpiresAt.Value) return false;
-            return trip.OtpHash == Hash(plainOtp);
+            if (!_store.TryGetValue(tripId, out var entry)) return false;
+            if (DateTime.UtcNow > entry.Expiry) { _store.TryRemove(tripId, out _); return false; }
+            return entry.Hash == Hash(plainOtp);
         }
 
-        /// <summary>Clears hash + expiry after the OTP has been used.</summary>
-        public static void Invalidate(TripModel trip)
-        {
-            trip.OtpHash = null;
-            trip.OtpExpiresAt = null;
-        }
+        /// <summary>Removes the OTP after it has been used.</summary>
+        public static void Invalidate(int tripId) => _store.TryRemove(tripId, out _);
 
-        // ── internal ──────────────────────────────────────────────────────
+        // ── helpers ──────────────────────────────────────────────────────────
 
         private static string Hash(string input)
-        {
-            byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
-            return Convert.ToHexString(bytes);   // uppercase hex, no hyphens
-        }
+            => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
 }

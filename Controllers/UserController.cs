@@ -598,25 +598,23 @@ namespace SmartRide.Controllers
             var rideHistory = _context.Trips
                 .Where(t => t.User_ID == userId.Value)
                 .OrderByDescending(t => t.BookingDate)
+                .Select(t => new
+                {
+                    Trip = t,
+                    Payment = _context.Payments.FirstOrDefault(p => p.Trip_ID == t.Trip_ID),
+                    Rating  = _context.RideRatings.FirstOrDefault(r => r.Trip_ID == t.Trip_ID)
+                })
+                .ToList()
+                .Select(x => { x.Trip.Payment = x.Payment; x.Trip.Rating = x.Rating; return x.Trip; })
                 .ToList();
 
-            var totalRides = rideHistory.Count;
-            var completedRides = rideHistory.Count(t => t.Status == "Completed");
-            var cancelledRides = rideHistory.Count(t => t.Status == "Cancelled");
-
-            double totalSpent = 0;
-            foreach (var ride in rideHistory)
-            {
-                if (ride.Status == "Completed" && double.TryParse(ride.TotalFare, out double fare))
-                {
-                    totalSpent += fare;
-                }
-            }
-
-            ViewBag.TotalRides = totalRides;
-            ViewBag.CompletedRides = completedRides;
-            ViewBag.CancelledRides = cancelledRides;
-            ViewBag.TotalSpent = totalSpent.ToString("0.00");
+            ViewBag.TotalRides = rideHistory.Count;
+            ViewBag.CompletedRides = rideHistory.Count(t => t.Status == "Completed");
+            ViewBag.CancelledRides = rideHistory.Count(t => t.Status == "Cancelled");
+            ViewBag.TotalSpent = rideHistory
+                .Where(t => t.Status == "Completed")
+                .Sum(t => { double.TryParse(t.TotalFare, out double f); return f; })
+                .ToString("0.00");
 
             return View(rideHistory);
         }
@@ -755,8 +753,7 @@ namespace SmartRide.Controllers
 
         // 12. Confirm Payment
         [HttpPost]
-        public IActionResult ConfirmPayment([FromBody] ConfirmPaymentRequest req)
-        {
+        public IActionResult ConfirmPayment([FromBody] ConfirmPaymentRequest req)        {
             var userId = HttpContext.Session.GetInt32("UserId");
             if (userId == null) return Json(new { success = false, message = "Please Login" });
 
@@ -786,6 +783,71 @@ namespace SmartRide.Controllers
                 payment.PaidAt = DateTime.UtcNow;
 
                 _context.SaveChanges();
+
+                return Json(new { success = true });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        // 13. Submit Rating & Feedback (after payment)
+        [HttpPost]
+        public IActionResult SubmitRating([FromBody] SubmitRatingRequest req)
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+            if (userId == null) return Json(new { success = false, message = "Please Login" });
+
+            try
+            {
+                var trip = _context.Trips.Find(req.TripId);
+                if (trip == null) return Json(new { success = false, message = "Trip not found" });
+                if (trip.User_ID != userId.Value) return Json(new { success = false, message = "Unauthorized" });
+                if (trip.Status != "Completed") return Json(new { success = false, message = "Ride not completed yet" });
+
+                // Only allow rating after payment is confirmed
+                var payment = _context.Payments.FirstOrDefault(p => p.Trip_ID == req.TripId);
+                if (payment == null || payment.Status != "Paid")
+                    return Json(new { success = false, message = "Please complete payment before rating" });
+
+                // Upsert — allow updating if already rated
+                var existing = _context.RideRatings.FirstOrDefault(r => r.Trip_ID == req.TripId);
+                if (existing == null)
+                {
+                    _context.RideRatings.Add(new RideRating
+                    {
+                        Trip_ID    = req.TripId,
+                        Passenger_ID = userId.Value,
+                        Driver_ID  = trip.Driver_ID ?? 0,
+                        Stars      = Math.Clamp(req.Stars, 1, 5),
+                        Feedback   = req.Feedback?.Trim(),
+                        CreatedAt  = DateTime.UtcNow
+                    });
+                }
+                else
+                {
+                    existing.Stars    = Math.Clamp(req.Stars, 1, 5);
+                    existing.Feedback = req.Feedback?.Trim();
+                    existing.CreatedAt = DateTime.UtcNow;
+                }
+
+                // Update driver's rolling average rating
+                _context.SaveChanges();
+                if (trip.Driver_ID.HasValue)
+                {
+                    var driverRatings = _context.RideRatings
+                        .Where(r => r.Driver_ID == trip.Driver_ID.Value)
+                        .Select(r => r.Stars)
+                        .ToList();
+
+                    var driver = _context.Drivers.Find(trip.Driver_ID.Value);
+                    if (driver != null)
+                    {
+                        driver.AverageRating = Math.Round(driverRatings.Average(), 2);
+                        _context.SaveChanges();
+                    }
+                }
 
                 return Json(new { success = true });
             }
@@ -828,4 +890,13 @@ public class ConfirmPaymentRequest
     public string Method { get; set; } = "cash";
     /// <summary>Optional UPI transaction reference number entered by the passenger.</summary>
     public string? TransactionRef { get; set; }
+}
+
+public class SubmitRatingRequest
+{
+    public int TripId { get; set; }
+    /// <summary>1 – 5</summary>
+    public int Stars { get; set; }
+    /// <summary>Optional written feedback.</summary>
+    public string? Feedback { get; set; }
 }

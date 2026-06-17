@@ -423,10 +423,10 @@ namespace SmartRide.Services
             if (trip.Driver_ID != driverId) throw new Exception("Driver does not belong to this ride.");
             if (trip.Status != "Confirmed" && trip.Status != "Arrived")
                 throw new Exception($"Ride status is '{trip.Status}', cannot start.");
-            if (!OtpService.Verify(trip, otp)) throw new Exception("Invalid or expired OTP.");
+            if (!OtpService.Verify(trip.Trip_ID, otp)) throw new Exception("Invalid or expired OTP.");
 
             // Invalidate OTP so it cannot be reused
-            OtpService.Invalidate(trip);
+            OtpService.Invalidate(trip.Trip_ID);
             trip.Status = "Started";
             await _context.SaveChangesAsync();
 

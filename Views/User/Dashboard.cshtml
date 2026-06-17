@@ -943,6 +943,7 @@ document.addEventListener('tripStatusUpdate',e=>{
 document.addEventListener('PaymentRequested', e => {
   var pd = e.detail;
   window._paymentModalShown = true;
+  window._currentPaymentTripId = pd.tripId;   // store for rating modal
   if (searchInterval) { clearInterval(searchInterval); searchInterval = null; }
 
   var upiHasQr = pd.qrCodePath && pd.qrCodePath.length > 0;
@@ -1035,35 +1036,101 @@ document.addEventListener('PaymentRequested', e => {
 
 // ── Feedback / Star Rating Modal ──────────────────────────────────────────────
 function showFeedbackModal() {
+  // tripId stored by payment modal
+  var tripId = window._currentPaymentTripId || 0;
+
   Swal.fire({
-    title: '🎉 You reached your destination!',
-    html: '<p style="margin-bottom:14px;color:#666">How was your ride?</p>' +
-          '<div style="font-size:2.6rem;color:#f59e0b;cursor:pointer;letter-spacing:4px" id="starRatingContainer">' +
-          '<i class="bi bi-star rate-star" data-val="1"></i>' +
-          '<i class="bi bi-star rate-star" data-val="2"></i>' +
-          '<i class="bi bi-star rate-star" data-val="3"></i>' +
-          '<i class="bi bi-star rate-star" data-val="4"></i>' +
-          '<i class="bi bi-star rate-star" data-val="5"></i>' +
-          '</div>',
+    title: '⭐ Rate Your Ride',
+    html: `
+      <p style="color:#666;margin-bottom:16px">Share your experience — it helps improve the service</p>
+      <div id="starRow" style="font-size:2.8rem;color:#f59e0b;cursor:pointer;letter-spacing:6px;margin-bottom:16px">
+        <i class="bi bi-star rate-star" data-val="1"></i>
+        <i class="bi bi-star rate-star" data-val="2"></i>
+        <i class="bi bi-star rate-star" data-val="3"></i>
+        <i class="bi bi-star rate-star" data-val="4"></i>
+        <i class="bi bi-star rate-star" data-val="5"></i>
+      </div>
+      <div id="ratingLabel" style="font-size:.85rem;font-weight:600;color:#000;margin-bottom:14px;min-height:20px"></div>
+      <textarea id="feedbackText" placeholder="Write a comment (optional)..."
+        style="width:100%;padding:10px 14px;border:1.5px solid #e0e0e0;border-radius:10px;
+               font-size:.85rem;font-family:inherit;resize:none;outline:none;box-sizing:border-box"
+        rows="3" maxlength="500"></textarea>
+      <div style="font-size:.72rem;color:#aaa;text-align:right;margin-top:4px">
+        <span id="charCount">0</span>/500
+      </div>`,
     showCancelButton: true,
-    confirmButtonText: 'Submit',
+    confirmButtonText: 'Submit Rating',
     cancelButtonText: 'Skip',
     confirmButtonColor: '#000',
     background: '#fff',
     color: '#000',
     didOpen: () => {
-      let stars = document.querySelectorAll('.rate-star');
+      var currentRating = 0;
+      var labels = ['','Poor','Fair','Good','Very Good','Excellent'];
+
+      var stars = document.querySelectorAll('.rate-star');
       stars.forEach(s => {
         s.addEventListener('click', e => {
-          let val = parseInt(e.target.getAttribute('data-val'));
+          currentRating = parseInt(e.target.getAttribute('data-val'));
           stars.forEach(st => {
-            if (parseInt(st.getAttribute('data-val')) <= val) st.classList.replace('bi-star','bi-star-fill');
+            var v = parseInt(st.getAttribute('data-val'));
+            if (v <= currentRating) st.classList.replace('bi-star','bi-star-fill');
+            else st.classList.replace('bi-star-fill','bi-star');
+          });
+          document.getElementById('ratingLabel').textContent = labels[currentRating] || '';
+        });
+        // Hover preview
+        s.addEventListener('mouseenter', e => {
+          var hv = parseInt(e.target.getAttribute('data-val'));
+          stars.forEach(st => {
+            if (parseInt(st.getAttribute('data-val')) <= hv) st.classList.replace('bi-star','bi-star-fill');
+            else st.classList.replace('bi-star-fill','bi-star');
+          });
+        });
+        s.addEventListener('mouseleave', () => {
+          stars.forEach(st => {
+            var v = parseInt(st.getAttribute('data-val'));
+            if (v <= currentRating) st.classList.replace('bi-star','bi-star-fill');
             else st.classList.replace('bi-star-fill','bi-star');
           });
         });
       });
+
+      // Character counter
+      document.getElementById('feedbackText').addEventListener('input', function() {
+        document.getElementById('charCount').textContent = this.value.length;
+      });
+
+      // Store rating ref on window so preConfirm can read it
+      window._currentStars = 0;
+      Object.defineProperty(window, '_currentStars', {
+        get: () => currentRating, configurable: true
+      });
+    },
+    preConfirm: () => {
+      var stars   = window._currentStars;
+      var feedbackEl = document.getElementById('feedbackText');
+      var feedback = feedbackEl ? feedbackEl.value.trim() : '';
+
+      if (stars < 1) {
+        Swal.showValidationMessage('Please select a star rating before submitting');
+        return false;
+      }
+
+      if (!tripId) return Promise.resolve(); // no trip ID — just close
+
+      return fetch('/User/SubmitRating', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tripId: tripId, stars: stars, feedback: feedback })
+      }).then(r => r.json()).then(res => {
+        if (!res.success) Swal.showValidationMessage(res.message || 'Could not save rating');
+      }).catch(() => Swal.showValidationMessage('Network error — rating not saved'));
     }
-  }).then(() => { window._paymentModalShown = false; location.reload(); });
+  }).then(() => {
+    window._paymentModalShown = false;
+    location.reload();
+  });
 }
 
 function copyQrLink(path) {

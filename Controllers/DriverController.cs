@@ -32,6 +32,7 @@ namespace SmartRide.Controllers
 
             var driver = _context.Drivers.Find(driverId);
             ViewBag.DriverName = driver?.Name ?? "Driver";
+            ViewBag.DriverId = driverId.Value;
 
             var completedRides = _context.Trips
                 .Where(t => t.Driver_ID == driverId.Value && t.Status == "Completed")
@@ -46,6 +47,7 @@ namespace SmartRide.Controllers
                     todayEarnings += fare;
             }
             ViewBag.TodayEarnings = todayEarnings.ToString("0.00");
+            ViewBag.AverageRating = driver?.AverageRating.ToString("0.0") ?? "N/A";
 
             var newRequests = _context.Trips.Where(t => t.Status == "Pending").ToList();
 
@@ -71,7 +73,7 @@ namespace SmartRide.Controllers
                 var driver = _context.Drivers.Find(driverId.Value);
                 if (driver == null) return Json(new { success = false, message = "Driver not found" });
 
-                string otp = OtpService.GenerateAndStamp(trip);
+                string otp = OtpService.Generate(trip.Trip_ID);
 
                 if (!string.IsNullOrEmpty(trip.SharedRideGroupId))
                 {
@@ -83,8 +85,10 @@ namespace SmartRide.Controllers
                     {
                         t.Status = "Confirmed";
                         t.Driver_ID = driverId.Value;
-                        t.OtpHash = trip.OtpHash;
-                        t.OtpExpiresAt = trip.OtpExpiresAt;
+                        // Register the same OTP for every trip in the group
+                        // so any passenger in the group can verify it
+                        if (t.Trip_ID != trip.Trip_ID)
+                            OtpService.Generate(t.Trip_ID);
                     }
                     _context.SaveChanges();
 
@@ -157,13 +161,10 @@ namespace SmartRide.Controllers
                 if (trip.Driver_ID != driverId.Value)
                     return Json(new { success = false, message = "You are not assigned to this ride" });
 
-                if (string.IsNullOrEmpty(trip.OtpHash))
-                    return Json(new { success = false, message = "OTP not generated for this ride" });
-
-                if (!OtpService.Verify(trip, otp))
+                if (!OtpService.Verify(trip.Trip_ID, otp))
                     return Json(new { success = false, message = "Invalid or expired OTP. Please check and try again." });
 
-                OtpService.Invalidate(trip);
+                OtpService.Invalidate(trip.Trip_ID);
 
                 if (!string.IsNullOrEmpty(trip.SharedRideGroupId))
                 {
@@ -196,7 +197,7 @@ namespace SmartRide.Controllers
 
         // 3. Complete Ride — marks trip complete then asks passenger to pay
         [HttpPost]
-        public IActionResult CompleteRide(int id)
+        public IActionResult CompleteRide(int id, string paymentMethod = "Cash", string? transactionRef = null)
         {
             var driverId = HttpContext.Session.GetInt32("DriverId");
             if (driverId == null) return Json(new { success = false, message = "Please Login" });
@@ -204,7 +205,6 @@ namespace SmartRide.Controllers
             try
             {
                 var driver = _context.Drivers.Find(driverId.Value);
-
                 var tripsToComplete = new List<TripModel>();
 
                 var trip = _context.Trips.Find(id);
@@ -221,15 +221,46 @@ namespace SmartRide.Controllers
                     tripsToComplete.Add(trip);
                 }
 
+                string normalizedMethod = (paymentMethod?.ToLower() == "upi") ? "UPI" : "Cash";
+
                 foreach (var t in tripsToComplete)
+                {
                     t.Status = "Completed";
+
+                    // Create payment record immediately from driver's selection
+                    decimal fare = decimal.TryParse(t.TotalFare, out decimal f) ? f : 0;
+                    decimal origFare = decimal.TryParse(t.OriginalFare ?? t.TotalFare, out decimal of) ? of : fare;
+
+                    var existingPayment = _context.Payments.FirstOrDefault(p => p.Trip_ID == t.Trip_ID);
+                    if (existingPayment == null)
+                    {
+                        _context.Payments.Add(new Payment
+                        {
+                            Trip_ID = t.Trip_ID,
+                            AmountCharged = fare,
+                            OriginalFare = origFare,
+                            DiscountAmount = origFare - fare,
+                            PaymentMethod = normalizedMethod,
+                            Status = "Paid",
+                            TransactionReference = string.IsNullOrWhiteSpace(transactionRef) ? null : transactionRef,
+                            PaidAt = DateTime.UtcNow
+                        });
+                    }
+                    else
+                    {
+                        existingPayment.PaymentMethod = normalizedMethod;
+                        existingPayment.Status = "Paid";
+                        existingPayment.TransactionReference = string.IsNullOrWhiteSpace(transactionRef) ? null : transactionRef;
+                        existingPayment.PaidAt = DateTime.UtcNow;
+                    }
+                }
 
                 _context.SaveChanges();
 
-                // Notify each passenger — send PaymentRequested so they see the payment modal
+                // Notify passenger — PaymentRequested lets them confirm on their side
                 foreach (var t in tripsToComplete)
                 {
-                    decimal fare = decimal.TryParse(t.TotalFare, out decimal f) ? f : 0;
+                    decimal fare = decimal.TryParse(t.TotalFare, out decimal f2) ? f2 : 0;
 
                     _hubContext.Clients.Group($"Passenger_{t.User_ID}").SendAsync("PaymentRequested", new
                     {
@@ -237,11 +268,12 @@ namespace SmartRide.Controllers
                         amount = fare,
                         driverName = driver?.Name ?? "Driver",
                         driverUpiId = driver?.UpiId ?? "",
-                        qrCodePath = driver?.QrCodePath ?? ""
+                        qrCodePath = driver?.QrCodePath ?? "",
+                        paymentMethod = normalizedMethod
                     }).Wait();
                 }
 
-                return Json(new { success = true, message = "Ride completed. Payment request sent to passenger." });
+                return Json(new { success = true, message = "Ride completed. Payment recorded." });
             }
             catch (Exception ex)
             {
@@ -314,28 +346,33 @@ namespace SmartRide.Controllers
             driver.LicenseNo = updatedDriver.LicenseNo;
             driver.Experience = updatedDriver.Experience;
 
-            // UPI — regenerate QR whenever UPI ID changes
-            bool upiChanged = !string.IsNullOrWhiteSpace(updatedDriver.UpiId) &&
-                              updatedDriver.UpiId != driver.UpiId;
+            string? newUpi = updatedDriver.UpiId?.Trim();
+            driver.UpiId = newUpi;
 
-            driver.UpiId = updatedDriver.UpiId?.Trim();
-
-            if (upiChanged && !string.IsNullOrWhiteSpace(driver.UpiId))
+            // Regenerate QR whenever a UPI ID is present — covers first save AND re-save
+            if (!string.IsNullOrWhiteSpace(newUpi))
             {
                 try
                 {
                     driver.QrCodePath = await _qrService.GenerateUpiQrAsync(
-                        driver.DriverId, driver.UpiId!, driver.Name ?? "Driver");
+                        driver.DriverId, newUpi, driver.Name ?? "Driver");
+                    ViewBag.Success = "Profile updated and QR code generated!";
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // QR generation is non-critical — keep old path
+                    ViewBag.QrError = "QR generation failed: " + ex.Message;
+                    ViewBag.Success = "Profile saved (QR generation failed — check internet connection).";
                 }
+            }
+            else
+            {
+                // UPI cleared — remove QR path too
+                driver.QrCodePath = null;
+                ViewBag.Success = "Profile updated successfully.";
             }
 
             _context.SaveChanges();
             HttpContext.Session.SetString("DriverName", driver.Name ?? string.Empty);
-            ViewBag.Success = "Profile updated successfully.";
             return View(driver);
         }
 
@@ -351,6 +388,14 @@ namespace SmartRide.Controllers
             var history = _context.Trips
                 .Where(t => t.Driver_ID == driverId.Value)
                 .OrderByDescending(t => t.BookingDate)
+                .Select(t => new
+                {
+                    Trip = t,
+                    Payment = _context.Payments.FirstOrDefault(p => p.Trip_ID == t.Trip_ID),
+                    Rating  = _context.RideRatings.FirstOrDefault(r => r.Trip_ID == t.Trip_ID)
+                })
+                .ToList()
+                .Select(x => { x.Trip.Payment = x.Payment; x.Trip.Rating = x.Rating; return x.Trip; })
                 .ToList();
 
             double totalEarned = history
@@ -359,7 +404,13 @@ namespace SmartRide.Controllers
 
             ViewBag.TotalEarned = totalEarned.ToString("0.00");
             ViewBag.CompletedCount = history.Count(t => t.Status == "Completed");
-            ViewBag.CancelledCount = history.Count(t => t.Status == "Pending" && t.Driver_ID == driverId.Value);
+            ViewBag.CancelledCount = history.Count(t => t.Status == "Cancelled");
+            ViewBag.PaidCount = history.Count(t => t.Payment != null && t.Payment.Status == "Paid");
+
+            var ratedTrips = history.Where(t => t.Rating != null).ToList();
+            ViewBag.AvgRating = ratedTrips.Any()
+                ? ratedTrips.Average(t => t.Rating!.Stars).ToString("0.0")
+                : "—";
 
             return View(history);
         }

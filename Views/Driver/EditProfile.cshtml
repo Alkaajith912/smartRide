@@ -69,6 +69,11 @@ body{font-family:'Inter',sans-serif;background:var(--g50);color:var(--black);dis
       @if(ViewBag.Success != null){
         <div class="success-msg"><i class="bi bi-check-circle me-2"></i>@ViewBag.Success</div>
       }
+      @if(ViewBag.QrError != null){
+        <div style="background:#fef2f2;color:#dc2626;border-radius:10px;padding:10px 14px;font-size:.83rem;margin-bottom:16px;border:1px solid #fecaca">
+          <i class="bi bi-exclamation-triangle me-2"></i>@ViewBag.QrError
+        </div>
+      }
       <form asp-action="EditProfile" method="post">
         <input type="hidden" asp-for="DriverId"/>
         <div class="field-row">
@@ -100,10 +105,10 @@ body{font-family:'Inter',sans-serif;background:var(--g50);color:var(--black);dis
             </button>
           </div>
         }
-        else if (!string.IsNullOrEmpty(Model?.UpiId))
+        else if (!string.IsNullOrEmpty(Model?.UpiId) && ViewBag.QrError == null)
         {
           <div style="background:#fff9e6;border:1px solid #fed7aa;border-radius:12px;padding:12px 14px;font-size:.78rem;color:#92400e;margin-bottom:16px">
-            ⚠️ QR code is generating — save your profile again to refresh.
+            ⚠️ QR not generated yet — click <strong>Save Changes</strong> to generate it.
           </div>
         }
 

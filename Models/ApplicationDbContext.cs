@@ -19,6 +19,7 @@ namespace SmartRide.Models
         public DbSet<CabType> CabTypes { get; set; }
         public DbSet<TripModel> Trips { get; set; }
         public DbSet<Payment> Payments { get; set; }
+        public DbSet<RideRating> RideRatings { get; set; }
         public DbSet<SavedContact> SavedContacts { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -30,6 +31,13 @@ namespace SmartRide.Models
                 .HasOne(t => t.Payment)
                 .WithOne(p => p.Trip)
                 .HasForeignKey<Payment>(p => p.Trip_ID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // One trip → one rating (optional, submitted after payment)
+            modelBuilder.Entity<TripModel>()
+                .HasOne(t => t.Rating)
+                .WithOne(r => r.Trip)
+                .HasForeignKey<RideRating>(r => r.Trip_ID)
                 .OnDelete(DeleteBehavior.Cascade);
 
             // Seed default Admin user
